@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>夜更かしビデオ（yofukashi-video）｜映像作品選び・ジャンル解説・視聴環境レビュー</title>
 <meta name="description" content="個人のWeb開発者が運営する、映像作品の選び方・ジャンル解説・視聴環境レビューのテキストメディアです。">
+<script>
+  /* 最初の描画前に判定：JSが動く環境だけ年齢確認を出し、記事本文の一覧はモーダル表示に切り替える */
+  (function () {
+    var d = document.documentElement;
+    d.classList.add("js");
+    var ok = false;
+    try { ok = sessionStorage.getItem("age_verified") === "true"; } catch (err) { ok = false; }
+    if (!ok) d.classList.add("age-pending");
+  })();
+</script>
 <style>
   :root {
     --bg: #0b0d12;
@@ -30,7 +40,7 @@
     line-height: 1.8;
     padding-top: var(--pr-h);
   }
-  body.locked { overflow: hidden; }
+  body.locked, html.age-pending body { overflow: hidden; }
   a { color: var(--acc); }
   button { font: inherit; cursor: pointer; }
   :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
@@ -203,7 +213,8 @@
   }
 
   /* 年齢確認 */
-  #age-modal { z-index: 1100; }
+  #age-modal { z-index: 1100; display: none; }
+  html.age-pending #age-modal { display: flex; }
   #age-modal .modal-backdrop { background: #07090d; }
   .age-panel { max-width: 460px; padding: 32px 26px 26px; text-align: center; }
   .age-mark {
@@ -215,7 +226,8 @@
   .age-panel h2 { margin: 0 0 10px; font-size: 20px; line-height: 1.5; }
   .age-panel p { margin: 0 0 22px; color: var(--sub); font-size: 14.5px; }
   .age-actions { display: flex; flex-direction: column; gap: 10px; }
-  .age-actions button { width: 100%; min-height: 50px; font-size: 16px; }
+  .age-actions button, .age-actions a { width: 100%; min-height: 50px; font-size: 16px; }
+  .age-no { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 
   /* 記事詳細 */
   .article-panel { max-width: 760px; padding: 0; }
@@ -235,6 +247,17 @@
   }
   .close-x:hover { color: var(--text); border-color: var(--sub); }
 
+  /* ---------- 記事本文（HTMLに直接記述。JSが動くときはモーダルで表示） ---------- */
+  .article-texts { margin-top: 48px; }
+  .article-src { margin: 0 0 28px; padding: 24px 24px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .src-title { margin: 6px 0 12px; font-size: 20px; line-height: 1.55; }
+  .src-lead { margin: 0 0 18px; padding: 14px 16px; background: rgba(11,13,18,.5); border-radius: 8px; color: var(--sub); font-size: 15px; }
+  .article-src h4, .article-body h3 { margin: 24px 0 8px; padding-left: 12px; border-left: 3px solid var(--acc); font-size: 17px; line-height: 1.5; }
+  .article-src p { margin: 0 0 14px; font-size: 15.5px; line-height: 1.95; }
+  html.js .article-texts { display: none; }
+  .card[hidden] { display: none; }
+  a.read-btn { display: inline-flex; align-items: center; text-decoration: none; }
+
   /* ---------- レスポンシブ ---------- */
   @media (max-width: 960px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -253,6 +276,7 @@
     .hero h2 { font-size: 21px; }
     .grid { grid-template-columns: minmax(0, 1fr); }
     .article-head, .article-body { padding-left: 18px; padding-right: 18px; }
+    .article-src { padding: 20px 16px 6px; }
     .article-head { padding-right: 60px; }
     .article-foot { padding: 12px 18px 20px; }
     .article-head h2 { font-size: 19px; }
@@ -305,15 +329,158 @@
         <label class="search-label" for="search">キーワードで記事を探す（タイトル・リード文・本文が対象）</label>
         <input id="search" class="search" type="search" placeholder="例：4K、休憩、パスワード" autocomplete="off">
       </div>
-      <div class="cats" id="cats" role="group" aria-label="カテゴリで絞り込む"></div>
+      <div class="cats" id="cats" role="group" aria-label="カテゴリで絞り込む">
+        <button type="button" class="cat-btn active" data-cat="すべて" aria-pressed="true">すべて</button>
+        <button type="button" class="cat-btn" data-cat="VRガイド" aria-pressed="false">VRガイド</button>
+        <button type="button" class="cat-btn" data-cat="ジャンル解説" aria-pressed="false">ジャンル解説</button>
+        <button type="button" class="cat-btn" data-cat="選び方のコツ" aria-pressed="false">選び方のコツ</button>
+        <button type="button" class="cat-btn" data-cat="視聴環境・安全対策" aria-pressed="false">視聴環境・安全対策</button>
+      </div>
     </div>
 
-    <p class="result-count" id="result-count" aria-live="polite"></p>
-    <ul class="grid" id="grid"></ul>
+    <p class="result-count" id="result-count" aria-live="polite">6件の記事</p>
+    <ul class="grid" id="grid">
+      <li class="card" data-id="vr-guide-basics" data-category="VRガイド" tabindex="0">
+        <div class="thumb t-vr" aria-hidden="true"><span class="thumb-label">VRガイド</span></div>
+        <div class="card-body">
+          <div class="meta"><span class="badge">VRガイド</span><time datetime="2026-11-05">2026年11月5日</time><span>読了目安 約3分</span></div>
+          <h3 class="card-title">失敗しないVR動画コンテンツの選び方と、没入感を高める視聴環境のチェックポイント</h3>
+          <p class="card-lead">VR動画は、同じ作品でも視聴環境しだいで印象が大きく変わります。購入前に確認しておきたい表記の読み方と、自宅で没入感を高めるための準備を、初めての人にもわかるように整理しました。</p>
+          <a class="read-btn" href="#article-vr-guide-basics">記事を読む →</a>
+        </div>
+      </li>
+      <li class="card" data-id="drama-structure" data-category="ジャンル解説" tabindex="0">
+        <div class="thumb t-genre" aria-hidden="true"><span class="thumb-label">ジャンル解説</span></div>
+        <div class="card-body">
+          <div class="meta"><span class="badge">ジャンル解説</span><time datetime="2026-11-09">2026年11月9日</time><span>読了目安 約3分</span></div>
+          <h3 class="card-title">ストーリー重視派におすすめしたい「ドラマ構成作品」の探し方と見るべきポイント</h3>
+          <p class="card-lead">映像作品の中には、登場人物の関係や心情の変化を物語として丁寧に描く「ドラマ構成」の作品があります。ストーリーを重視したい人に向けて、探し方と、観るときに注目したいポイントをまとめました。</p>
+          <a class="read-btn" href="#article-drama-structure">記事を読む →</a>
+        </div>
+      </li>
+      <li class="card" data-id="lead-focus-vs-omnibus" data-category="選び方のコツ" tabindex="0">
+        <div class="thumb t-howto" aria-hidden="true"><span class="thumb-label">選び方のコツ</span></div>
+        <div class="card-body">
+          <div class="meta"><span class="badge">選び方のコツ</span><time datetime="2026-11-13">2026年11月13日</time><span>読了目安 約3分</span></div>
+          <h3 class="card-title">「主演フォーカス作品」と「オムニバス企画作品」の違いとは？好みに合わせて作品を選ぶコツ</h3>
+          <p class="card-lead">作品選びで迷ったときは、内容だけでなく「作品の作り方」に注目すると、自分に合うものが見つけやすくなります。ここでは、ひとりの出演者を中心に描く作品と、複数の短い話をまとめた作品の違いを比べてみます。</p>
+          <a class="read-btn" href="#article-lead-focus-vs-omnibus">記事を読む →</a>
+        </div>
+      </li>
+      <li class="card" data-id="4k-high-framerate" data-category="視聴環境・安全対策" tabindex="0">
+        <div class="thumb t-safety" aria-hidden="true"><span class="thumb-label">視聴環境・安全対策</span></div>
+        <div class="card-body">
+          <div class="meta"><span class="badge">視聴環境・安全対策</span><time datetime="2026-11-17">2026年11月17日</time><span>読了目安 約3分</span></div>
+          <h3 class="card-title">4K・高フレームレート配信を選ぶメリットと、購入前に確認したいスペック項目</h3>
+          <p class="card-lead">「4K」「60fps」といった表記は、映像の見え方に直結する大切な情報です。高画質・高フレームレート配信を選ぶメリットと、購入前に確認しておきたいスペック項目を整理しました。</p>
+          <a class="read-btn" href="#article-4k-high-framerate">記事を読む →</a>
+        </div>
+      </li>
+      <li class="card" data-id="mood-time-search" data-category="選び方のコツ" tabindex="0">
+        <div class="thumb t-howto" aria-hidden="true"><span class="thumb-label">選び方のコツ</span></div>
+        <div class="card-body">
+          <div class="meta"><span class="badge">選び方のコツ</span><time datetime="2026-11-21">2026年11月21日</time><span>読了目安 約3分</span></div>
+          <h3 class="card-title">気分や時間帯に合わせて映像ジャンルを絞り込むための検索テクニック</h3>
+          <p class="card-lead">作品数が多いサービスほど、何を観るか迷う時間も長くなりがちです。そのときの気分や使える時間から逆算して、映像ジャンルをすばやく絞り込むための検索テクニックを紹介します。</p>
+          <a class="read-btn" href="#article-mood-time-search">記事を読む →</a>
+        </div>
+      </li>
+      <li class="card" data-id="account-safety-checklist" data-category="視聴環境・安全対策" tabindex="0">
+        <div class="thumb t-safety" aria-hidden="true"><span class="thumb-label">視聴環境・安全対策</span></div>
+        <div class="card-body">
+          <div class="meta"><span class="badge">視聴環境・安全対策</span><time datetime="2026-11-25">2026年11月25日</time><span>読了目安 約3分</span></div>
+          <h3 class="card-title">正規配信サービスを安心して利用するためのアカウント管理と購入前チェックリスト</h3>
+          <p class="card-lead">正規の配信・販売サービスには、安心して作品を楽しむための仕組みが整っています。その仕組みを十分に活かすためにも、利用者側でできるアカウント管理と、購入前に確認しておきたいポイントをまとめました。</p>
+          <a class="read-btn" href="#article-account-safety-checklist">記事を読む →</a>
+        </div>
+      </li>
+    </ul>
     <div class="empty" id="empty" hidden>
       <p>該当する記事が見つかりませんでした</p>
       <button type="button" class="btn-primary" id="reset-btn">検索条件をリセット</button>
     </div>
+  </section>
+
+  <section class="wrap article-texts" id="article-texts" aria-labelledby="texts-title">
+    <h2 id="texts-title" class="section-title">記事本文</h2>
+      <article class="article-src" id="article-vr-guide-basics" data-id="vr-guide-basics" data-category="VRガイド" data-date="2026-11-05" data-read-time="約3分">
+        <div class="meta"><span class="badge">VRガイド</span><time datetime="2026-11-05">2026年11月5日</time><span>読了目安 約3分</span></div>
+        <h3 class="src-title">失敗しないVR動画コンテンツの選び方と、没入感を高める視聴環境のチェックポイント</h3>
+        <p class="src-lead">VR動画は、同じ作品でも視聴環境しだいで印象が大きく変わります。購入前に確認しておきたい表記の読み方と、自宅で没入感を高めるための準備を、初めての人にもわかるように整理しました。</p>
+        <h4>対応機器と「視野角」の表記を最初に確認する</h4>
+        <p>VR動画の商品ページには、対応するヘッドセットや再生アプリ、視野角（180度・360度など）が書かれていることがほとんどです。180度の作品は正面に集中して観る設計で、首を大きく振らなくても楽しめます。360度は周囲を見回せる反面、見どころを探すのに少し慣れが必要です。手持ちの機器が対応しているか、専用アプリのインストールが必要かを、購入ボタンを押す前に必ず確かめておきましょう。</p>
+        <h4>解像度とファイル容量の関係を知っておく</h4>
+        <p>VR映像は視界いっぱいに引き伸ばされるため、通常の動画よりも高い解像度が求められます。表記上の解像度が高いほど細部の粗さは目立ちにくくなりますが、そのぶんダウンロード容量やストリーミングに必要な回線速度も増えます。スマートフォン用のゴーグルで観るのか、単体型のヘッドセットで観るのかによって、選ぶべき画質の上限は変わります。まずはサンプル映像で見え方を確認するのが確実です。</p>
+        <h4>部屋の明るさと座る位置を整える</h4>
+        <p>没入感を左右するのは映像そのものだけではありません。周囲の照明を少し落とし、レンズに外光が映り込まないようにするだけで、画面の黒が締まって見えます。また、作品の多くは座って正面を向く視点で撮影されているため、背もたれのある椅子に深く腰かけ、目線の高さを映像の水平線に合わせると違和感が減ります。コードや家具に足を取られないよう、足元の片付けも忘れずに。</p>
+        <h4>酔いにくくするための休憩ルール</h4>
+        <p>VR酔いは、映像の動きと体の感覚がずれることで起こりやすくなります。初めのうちは15〜20分ごとにヘッドセットを外し、遠くを眺めて目を休めるのがおすすめです。レンズの間隔（IPD）を自分の目に合わせる調整も効果があります。体調がすぐれない日や睡眠不足の日は無理をせず、短い作品から少しずつ慣らしていきましょう。</p>
+      </article>
+      <article class="article-src" id="article-drama-structure" data-id="drama-structure" data-category="ジャンル解説" data-date="2026-11-09" data-read-time="約3分">
+        <div class="meta"><span class="badge">ジャンル解説</span><time datetime="2026-11-09">2026年11月9日</time><span>読了目安 約3分</span></div>
+        <h3 class="src-title">ストーリー重視派におすすめしたい「ドラマ構成作品」の探し方と見るべきポイント</h3>
+        <p class="src-lead">映像作品の中には、登場人物の関係や心情の変化を物語として丁寧に描く「ドラマ構成」の作品があります。ストーリーを重視したい人に向けて、探し方と、観るときに注目したいポイントをまとめました。</p>
+        <h4>「ドラマ構成作品」とはどんなものか</h4>
+        <p>ここでいうドラマ構成作品とは、冒頭で人物や舞台の設定を示し、出来事を経て関係が変化し、最後にひとつの結末を迎える、という物語の骨組みがはっきりした作品を指します。見せ場だけをつないだ構成とは違い、場面と場面のあいだに会話や間（ま）があり、前半の小さな出来事が後半の展開につながっていくのが特徴です。じっくり観る時間がとれる日に向いたジャンルといえます。</p>
+        <h4>商品ページから物語性を見分けるコツ</h4>
+        <p>物語性の強い作品は、あらすじ欄が「どんな人物が、どんな状況で、何をきっかけに変わっていくのか」という形で書かれていることが多いです。反対に、場面の説明だけが並んでいる場合は、構成よりも個々のシーンを重視した作品の可能性があります。収録時間が長めで、チャプター名が物語の流れに沿っているかどうかも、判断の手がかりになります。</p>
+        <h4>観るときに注目したい3つのポイント</h4>
+        <p>一つめは、序盤で提示される設定です。ここを押さえておくと、後半の展開の意味がぐっとわかりやすくなります。二つめは、人物の表情や沈黙の使い方です。台詞が少ない場面ほど、演出の意図が込められていることがあります。三つめは、結末が冒頭とどう対応しているかです。最初と最後を見比べると、作り手が描きたかった変化が見えてきます。</p>
+        <h4>好みの作風を見つけたら</h4>
+        <p>気に入った作品があれば、同じ制作チームや同じ脚本担当が手がけた作品をたどってみるのも一つの方法です。作風や物語の運び方が似ていることが多く、期待外れになりにくくなります。視聴後に、印象に残った場面や好きだった展開を短くメモしておくと、次に作品を選ぶときの自分なりの基準ができていきます。</p>
+      </article>
+      <article class="article-src" id="article-lead-focus-vs-omnibus" data-id="lead-focus-vs-omnibus" data-category="選び方のコツ" data-date="2026-11-13" data-read-time="約3分">
+        <div class="meta"><span class="badge">選び方のコツ</span><time datetime="2026-11-13">2026年11月13日</time><span>読了目安 約3分</span></div>
+        <h3 class="src-title">「主演フォーカス作品」と「オムニバス企画作品」の違いとは？好みに合わせて作品を選ぶコツ</h3>
+        <p class="src-lead">作品選びで迷ったときは、内容だけでなく「作品の作り方」に注目すると、自分に合うものが見つけやすくなります。ここでは、ひとりの出演者を中心に描く作品と、複数の短い話をまとめた作品の違いを比べてみます。</p>
+        <h4>主演フォーカス作品の特徴</h4>
+        <p>主演フォーカス作品は、ひとりの出演者を物語や映像の中心に据えて構成された作品です。全編を通じて同じ人物を追うため、表情や雰囲気の変化をじっくり味わえるのが魅力です。特定の出演者の演技が好きな人や、ひとつの世界観に浸りたい人に向いています。一方で、出演者との相性が合わないと最後まで楽しみにくいので、サンプル映像で雰囲気を確かめてから選ぶと安心です。</p>
+        <h4>オムニバス企画作品の特徴</h4>
+        <p>オムニバス企画作品は、複数の短いエピソードを一本にまとめた作品です。話ごとに出演者や舞台、テーマが変わるため、一本でさまざまなタイプの映像に触れられます。まだ好みがはっきりしていない人が、どんな作風が合うのかを探るのにも便利です。ただし一話ごとの尺は短めなので、物語の深さよりもテンポや変化を楽しむ作品だと考えておくとよいでしょう。</p>
+        <h4>自分に合うのはどっち？判断の目安</h4>
+        <p>観る時間が長くとれて、ひとつの作品に没頭したい日は主演フォーカス作品、短い時間で区切りながら観たい日や、新しい作風を開拓したい日はオムニバス企画作品、という使い分けがわかりやすい目安です。商品ページでは、出演者の人数、各エピソードの収録時間、全体の構成説明を確認すると、どちらのタイプかを判断しやすくなります。</p>
+        <h4>失敗を減らすための小さな習慣</h4>
+        <p>どちらのタイプを選ぶ場合でも、レビュー欄は「好き嫌い」よりも「どんな人に合いそうか」という視点で読むのがコツです。また、一度気に入ったタイプが見つかったら、同じタイプを続けて選ぶだけでなく、たまに別のタイプを試してみると好みの幅が広がります。</p>
+      </article>
+      <article class="article-src" id="article-4k-high-framerate" data-id="4k-high-framerate" data-category="視聴環境・安全対策" data-date="2026-11-17" data-read-time="約3分">
+        <div class="meta"><span class="badge">視聴環境・安全対策</span><time datetime="2026-11-17">2026年11月17日</time><span>読了目安 約3分</span></div>
+        <h3 class="src-title">4K・高フレームレート配信を選ぶメリットと、購入前に確認したいスペック項目</h3>
+        <p class="src-lead">「4K」「60fps」といった表記は、映像の見え方に直結する大切な情報です。高画質・高フレームレート配信を選ぶメリットと、購入前に確認しておきたいスペック項目を整理しました。</p>
+        <h4>4Kと高フレームレートで何が変わるのか</h4>
+        <p>4Kは横3840×縦2160ドット前後の解像度を指し、フルHD（1920×1080）のおよそ4倍の画素数があります。大きな画面で観ても細部がつぶれにくく、質感や奥行きが伝わりやすくなります。一方、フレームレートは1秒あたりのコマ数のことで、30fpsより60fpsのほうが動きがなめらかに見えます。動きの多い場面やカメラが大きく動く映像ほど、その差を感じやすくなります。</p>
+        <h4>再生する側の機器も対応している必要がある</h4>
+        <p>高画質の配信を選んでも、テレビやモニター、再生機器が対応していなければ、その性能は発揮されません。画面が4K表示に対応しているか、リフレッシュレートが60Hz以上か、そして再生アプリやブラウザがその画質での再生に対応しているかを確認しましょう。HDMIケーブルの規格が古いと、4K・60fpsの信号を送れない場合もあります。</p>
+        <h4>回線速度と保存容量の目安</h4>
+        <p>高画質のストリーミングには、安定した通信速度が必要です。推奨値はサービスごとに異なりますが、4K再生では数十Mbps程度の実効速度が案内されることが一般的です。Wi-Fiが不安定な場合は、ルーターの近くで観る、有線接続に切り替えるといった工夫で途切れにくくなります。ダウンロード購入では1作品で数GB以上になることもあるため、保存先の空き容量も確認しておきましょう。</p>
+        <h4>購入前チェックリスト</h4>
+        <p>購入前には次の点を確かめると安心です。①商品ページに記載された解像度とフレームレート、②手持ちの画面と再生機器の対応状況、③ストリーミングかダウンロードか、④ダウンロードの場合のファイル容量と視聴期限、⑤同じ作品に複数の画質プランがある場合の価格差。迷ったときは、まずサンプル映像を同じ環境で再生してみるのが確実です。</p>
+      </article>
+      <article class="article-src" id="article-mood-time-search" data-id="mood-time-search" data-category="選び方のコツ" data-date="2026-11-21" data-read-time="約3分">
+        <div class="meta"><span class="badge">選び方のコツ</span><time datetime="2026-11-21">2026年11月21日</time><span>読了目安 約3分</span></div>
+        <h3 class="src-title">気分や時間帯に合わせて映像ジャンルを絞り込むための検索テクニック</h3>
+        <p class="src-lead">作品数が多いサービスほど、何を観るか迷う時間も長くなりがちです。そのときの気分や使える時間から逆算して、映像ジャンルをすばやく絞り込むための検索テクニックを紹介します。</p>
+        <h4>まず「使える時間」で絞る</h4>
+        <p>作品選びで最初に決めたいのは、今日どれくらいの時間を使えるかです。寝る前の30分しかないのに長編を選ぶと、途中で止めることになり満足度が下がります。多くの配信・販売サービスには、収録時間や再生時間で並べ替えたり絞り込んだりする機能があります。最初に時間で候補を減らしておくだけで、選ぶ手間はぐっと少なくなります。</p>
+        <h4>気分を「キーワード」に置き換える</h4>
+        <p>「なんとなく落ち着いたものが観たい」といった気分は、そのままでは検索できません。そこで、気分を具体的な言葉に置き換えてみます。たとえば、ゆったりしたい日は「日常」「穏やか」、物語に没頭したい日は「ドラマ」「長編」、気分を切り替えたい日は「コメディ」「短編」といった具合です。自分なりの言い換え表をメモしておくと、毎回迷わずに検索できます。</p>
+        <h4>時間帯ごとの探し方</h4>
+        <p>夜遅い時間帯は、刺激の強い映像より、明るさや音量の変化が穏やかな作品のほうが落ち着いて観られます。休日の昼間など時間に余裕があるときは、シリーズ作品や長編にじっくり取り組むのに向いています。平日の夜は、一話完結型や短編を選ぶと区切りよく観終えられます。観たい時間帯をあらかじめ決めておくと、作品選びそのものに時間をかけすぎることも防げます。</p>
+        <h4>絞り込み条件を組み合わせる</h4>
+        <p>ジャンル、収録時間、配信開始日、評価などの条件は、一つだけでなく組み合わせて使うと効果的です。「ジャンル＋収録時間」で候補を減らし、最後にレビューやサンプル映像で決める、という手順を習慣にすると、検索から再生までの時間が短くなります。よく使う条件の組み合わせは、お気に入り登録やブックマークで保存しておくと便利です。</p>
+      </article>
+      <article class="article-src" id="article-account-safety-checklist" data-id="account-safety-checklist" data-category="視聴環境・安全対策" data-date="2026-11-25" data-read-time="約3分">
+        <div class="meta"><span class="badge">視聴環境・安全対策</span><time datetime="2026-11-25">2026年11月25日</time><span>読了目安 約3分</span></div>
+        <h3 class="src-title">正規配信サービスを安心して利用するためのアカウント管理と購入前チェックリスト</h3>
+        <p class="src-lead">正規の配信・販売サービスには、安心して作品を楽しむための仕組みが整っています。その仕組みを十分に活かすためにも、利用者側でできるアカウント管理と、購入前に確認しておきたいポイントをまとめました。</p>
+        <h4>パスワードとログイン設定を見直す</h4>
+        <p>アカウントを守る基本は、他のサービスと同じパスワードを使い回さないことです。英数字や記号を組み合わせた長めのパスワードを設定し、サービスが二段階認証に対応している場合は有効にしておきましょう。共有のパソコンで利用したあとは必ずログアウトし、ブラウザにパスワードを保存しないことも大切です。</p>
+        <h4>不審なメールやページに注意する</h4>
+        <p>サービス名をかたったメールやメッセージで、ログイン情報やカード情報の入力を求められることがあります。届いたメールのリンクから直接ログインするのではなく、ブックマークや自分で入力したアドレスからサービスにアクセスする習慣をつけると安心です。少しでもおかしいと感じたら、入力せずにサービスの問い合わせ窓口で確認しましょう。</p>
+        <h4>支払い方法と利用履歴を定期的に確認する</h4>
+        <p>支払い方法の登録内容や購入履歴は、月に一度など定期的に確認するのがおすすめです。身に覚えのない購入がないか、月額プランが意図せず自動更新されていないかをチェックできます。プリペイド型の支払い方法やポイントを利用すれば、使いすぎを防ぎやすくなります。家族と端末を共有している場合は、購入時に確認を求める設定があるかどうかも見ておくと安心です。</p>
+        <h4>購入前のチェックリスト</h4>
+        <p>作品を購入する前に、次の点を確認しておきましょう。①販売・配信しているのが正規のサービスか、②視聴期限（レンタルか購入か）と視聴できる端末の数、③対応している再生環境と画質、④返金やキャンセルの条件、⑤年齢制限や利用規約の内容。これらを確かめておけば、購入後に「思っていたのと違った」と感じることを減らせます。</p>
+      </article>
   </section>
 </main>
 
@@ -324,8 +491,8 @@
         <h3 id="operator-title">運営者情報</h3>
         <dl>
           <dt>サイト名</dt><dd>夜更かしビデオ（yofukashi-video）</dd>
-          <dt>運営者</dt><dd id="operator-name"></dd>
-          <dt>連絡先</dt><dd id="operator-contact"></dd>
+          <dt>運営者</dt><dd>個人開発者：ippo</dd>
+          <dt>連絡先</dt><dd>bencunyibu@gmail.com</dd>
           <dt>運営目的</dt>
           <dd>映像作品を選ぶときの考え方、ジャンルの特徴、視聴環境の整え方を、運営者自身の調査と経験にもとづいて解説することを目的としています。読者が正規の配信・販売サービスで、自分に合った作品を安心して選べるよう手助けすることを方針としています。</dd>
         </dl>
@@ -378,7 +545,7 @@
 </div>
 
 <!-- 年齢確認モーダル -->
-<div class="modal" id="age-modal" hidden>
+<div class="modal" id="age-modal">
   <div class="modal-backdrop"></div>
   <div class="modal-panel age-panel" role="dialog" aria-modal="true" aria-labelledby="age-title" aria-describedby="age-desc">
     <div class="age-mark">18</div>
@@ -386,7 +553,7 @@
     <p id="age-desc">当サイトは18歳以上を対象とした映像作品・配信コンテンツの解説メディアです。</p>
     <div class="age-actions">
       <button type="button" class="btn-primary" id="age-yes">はい（18歳以上）</button>
-      <button type="button" class="btn-ghost" id="age-no">いいえ</button>
+      <a class="btn-ghost age-no" id="age-no" href="https://www.google.co.jp/">いいえ</a>
     </div>
   </div>
 </div>
@@ -395,194 +562,40 @@
 (function () {
   "use strict";
 
-  /* ---------- 運営者情報（公開前に実際の値へ書き換える） ---------- */
-  const SITE = {
-    operator: "個人開発者：ippo",
-    contact: "bencunyibu@gmail.com"
-  };
-
-  /* ---------- カテゴリ ---------- */
-  const CATEGORIES = ["すべて", "VRガイド", "ジャンル解説", "選び方のコツ", "視聴環境・安全対策"];
-  const THUMB_CLASS = {
-    "VRガイド": "t-vr",
-    "ジャンル解説": "t-genre",
-    "選び方のコツ": "t-howto",
-    "視聴環境・安全対策": "t-safety"
-  };
-
-  /* ---------- 記事データ ---------- */
-  const ARTICLES = [
-    {
-      id: "vr-guide-basics",
-      title: "失敗しないVR動画コンテンツの選び方と、没入感を高める視聴環境のチェックポイント",
-      category: "VRガイド",
-      date: "2026-11-05",
-      readTime: "約3分",
-      lead: "VR動画は、同じ作品でも視聴環境しだいで印象が大きく変わります。購入前に確認しておきたい表記の読み方と、自宅で没入感を高めるための準備を、初めての人にもわかるように整理しました。",
-      sections: [
-        {
-          heading: "対応機器と「視野角」の表記を最初に確認する",
-          body: "VR動画の商品ページには、対応するヘッドセットや再生アプリ、視野角（180度・360度など）が書かれていることがほとんどです。180度の作品は正面に集中して観る設計で、首を大きく振らなくても楽しめます。360度は周囲を見回せる反面、見どころを探すのに少し慣れが必要です。手持ちの機器が対応しているか、専用アプリのインストールが必要かを、購入ボタンを押す前に必ず確かめておきましょう。"
-        },
-        {
-          heading: "解像度とファイル容量の関係を知っておく",
-          body: "VR映像は視界いっぱいに引き伸ばされるため、通常の動画よりも高い解像度が求められます。表記上の解像度が高いほど細部の粗さは目立ちにくくなりますが、そのぶんダウンロード容量やストリーミングに必要な回線速度も増えます。スマートフォン用のゴーグルで観るのか、単体型のヘッドセットで観るのかによって、選ぶべき画質の上限は変わります。まずはサンプル映像で見え方を確認するのが確実です。"
-        },
-        {
-          heading: "部屋の明るさと座る位置を整える",
-          body: "没入感を左右するのは映像そのものだけではありません。周囲の照明を少し落とし、レンズに外光が映り込まないようにするだけで、画面の黒が締まって見えます。また、作品の多くは座って正面を向く視点で撮影されているため、背もたれのある椅子に深く腰かけ、目線の高さを映像の水平線に合わせると違和感が減ります。コードや家具に足を取られないよう、足元の片付けも忘れずに。"
-        },
-        {
-          heading: "酔いにくくするための休憩ルール",
-          body: "VR酔いは、映像の動きと体の感覚がずれることで起こりやすくなります。初めのうちは15〜20分ごとにヘッドセットを外し、遠くを眺めて目を休めるのがおすすめです。レンズの間隔（IPD）を自分の目に合わせる調整も効果があります。体調がすぐれない日や睡眠不足の日は無理をせず、短い作品から少しずつ慣らしていきましょう。"
-        }
-      ]
-    },
-    {
-      id: "drama-structure",
-      title: "ストーリー重視派におすすめしたい「ドラマ構成作品」の探し方と見るべきポイント",
-      category: "ジャンル解説",
-      date: "2026-11-09",
-      readTime: "約3分",
-      lead: "映像作品の中には、登場人物の関係や心情の変化を物語として丁寧に描く「ドラマ構成」の作品があります。ストーリーを重視したい人に向けて、探し方と、観るときに注目したいポイントをまとめました。",
-      sections: [
-        {
-          heading: "「ドラマ構成作品」とはどんなものか",
-          body: "ここでいうドラマ構成作品とは、冒頭で人物や舞台の設定を示し、出来事を経て関係が変化し、最後にひとつの結末を迎える、という物語の骨組みがはっきりした作品を指します。見せ場だけをつないだ構成とは違い、場面と場面のあいだに会話や間（ま）があり、前半の小さな出来事が後半の展開につながっていくのが特徴です。じっくり観る時間がとれる日に向いたジャンルといえます。"
-        },
-        {
-          heading: "商品ページから物語性を見分けるコツ",
-          body: "物語性の強い作品は、あらすじ欄が「どんな人物が、どんな状況で、何をきっかけに変わっていくのか」という形で書かれていることが多いです。反対に、場面の説明だけが並んでいる場合は、構成よりも個々のシーンを重視した作品の可能性があります。収録時間が長めで、チャプター名が物語の流れに沿っているかどうかも、判断の手がかりになります。"
-        },
-        {
-          heading: "観るときに注目したい3つのポイント",
-          body: "一つめは、序盤で提示される設定です。ここを押さえておくと、後半の展開の意味がぐっとわかりやすくなります。二つめは、人物の表情や沈黙の使い方です。台詞が少ない場面ほど、演出の意図が込められていることがあります。三つめは、結末が冒頭とどう対応しているかです。最初と最後を見比べると、作り手が描きたかった変化が見えてきます。"
-        },
-        {
-          heading: "好みの作風を見つけたら",
-          body: "気に入った作品があれば、同じ制作チームや同じ脚本担当が手がけた作品をたどってみるのも一つの方法です。作風や物語の運び方が似ていることが多く、期待外れになりにくくなります。視聴後に、印象に残った場面や好きだった展開を短くメモしておくと、次に作品を選ぶときの自分なりの基準ができていきます。"
-        }
-      ]
-    },
-    {
-      id: "lead-focus-vs-omnibus",
-      title: "「主演フォーカス作品」と「オムニバス企画作品」の違いとは？好みに合わせて作品を選ぶコツ",
-      category: "選び方のコツ",
-      date: "2026-11-13",
-      readTime: "約3分",
-      lead: "作品選びで迷ったときは、内容だけでなく「作品の作り方」に注目すると、自分に合うものが見つけやすくなります。ここでは、ひとりの出演者を中心に描く作品と、複数の短い話をまとめた作品の違いを比べてみます。",
-      sections: [
-        {
-          heading: "主演フォーカス作品の特徴",
-          body: "主演フォーカス作品は、ひとりの出演者を物語や映像の中心に据えて構成された作品です。全編を通じて同じ人物を追うため、表情や雰囲気の変化をじっくり味わえるのが魅力です。特定の出演者の演技が好きな人や、ひとつの世界観に浸りたい人に向いています。一方で、出演者との相性が合わないと最後まで楽しみにくいので、サンプル映像で雰囲気を確かめてから選ぶと安心です。"
-        },
-        {
-          heading: "オムニバス企画作品の特徴",
-          body: "オムニバス企画作品は、複数の短いエピソードを一本にまとめた作品です。話ごとに出演者や舞台、テーマが変わるため、一本でさまざまなタイプの映像に触れられます。まだ好みがはっきりしていない人が、どんな作風が合うのかを探るのにも便利です。ただし一話ごとの尺は短めなので、物語の深さよりもテンポや変化を楽しむ作品だと考えておくとよいでしょう。"
-        },
-        {
-          heading: "自分に合うのはどっち？判断の目安",
-          body: "観る時間が長くとれて、ひとつの作品に没頭したい日は主演フォーカス作品、短い時間で区切りながら観たい日や、新しい作風を開拓したい日はオムニバス企画作品、という使い分けがわかりやすい目安です。商品ページでは、出演者の人数、各エピソードの収録時間、全体の構成説明を確認すると、どちらのタイプかを判断しやすくなります。"
-        },
-        {
-          heading: "失敗を減らすための小さな習慣",
-          body: "どちらのタイプを選ぶ場合でも、レビュー欄は「好き嫌い」よりも「どんな人に合いそうか」という視点で読むのがコツです。また、一度気に入ったタイプが見つかったら、同じタイプを続けて選ぶだけでなく、たまに別のタイプを試してみると好みの幅が広がります。"
-        }
-      ]
-    },
-    {
-      id: "4k-high-framerate",
-      title: "4K・高フレームレート配信を選ぶメリットと、購入前に確認したいスペック項目",
-      category: "視聴環境・安全対策",
-      date: "2026-11-17",
-      readTime: "約3分",
-      lead: "「4K」「60fps」といった表記は、映像の見え方に直結する大切な情報です。高画質・高フレームレート配信を選ぶメリットと、購入前に確認しておきたいスペック項目を整理しました。",
-      sections: [
-        {
-          heading: "4Kと高フレームレートで何が変わるのか",
-          body: "4Kは横3840×縦2160ドット前後の解像度を指し、フルHD（1920×1080）のおよそ4倍の画素数があります。大きな画面で観ても細部がつぶれにくく、質感や奥行きが伝わりやすくなります。一方、フレームレートは1秒あたりのコマ数のことで、30fpsより60fpsのほうが動きがなめらかに見えます。動きの多い場面やカメラが大きく動く映像ほど、その差を感じやすくなります。"
-        },
-        {
-          heading: "再生する側の機器も対応している必要がある",
-          body: "高画質の配信を選んでも、テレビやモニター、再生機器が対応していなければ、その性能は発揮されません。画面が4K表示に対応しているか、リフレッシュレートが60Hz以上か、そして再生アプリやブラウザがその画質での再生に対応しているかを確認しましょう。HDMIケーブルの規格が古いと、4K・60fpsの信号を送れない場合もあります。"
-        },
-        {
-          heading: "回線速度と保存容量の目安",
-          body: "高画質のストリーミングには、安定した通信速度が必要です。推奨値はサービスごとに異なりますが、4K再生では数十Mbps程度の実効速度が案内されることが一般的です。Wi-Fiが不安定な場合は、ルーターの近くで観る、有線接続に切り替えるといった工夫で途切れにくくなります。ダウンロード購入では1作品で数GB以上になることもあるため、保存先の空き容量も確認しておきましょう。"
-        },
-        {
-          heading: "購入前チェックリスト",
-          body: "購入前には次の点を確かめると安心です。①商品ページに記載された解像度とフレームレート、②手持ちの画面と再生機器の対応状況、③ストリーミングかダウンロードか、④ダウンロードの場合のファイル容量と視聴期限、⑤同じ作品に複数の画質プランがある場合の価格差。迷ったときは、まずサンプル映像を同じ環境で再生してみるのが確実です。"
-        }
-      ]
-    },
-    {
-      id: "mood-time-search",
-      title: "気分や時間帯に合わせて映像ジャンルを絞り込むための検索テクニック",
-      category: "選び方のコツ",
-      date: "2026-11-21",
-      readTime: "約3分",
-      lead: "作品数が多いサービスほど、何を観るか迷う時間も長くなりがちです。そのときの気分や使える時間から逆算して、映像ジャンルをすばやく絞り込むための検索テクニックを紹介します。",
-      sections: [
-        {
-          heading: "まず「使える時間」で絞る",
-          body: "作品選びで最初に決めたいのは、今日どれくらいの時間を使えるかです。寝る前の30分しかないのに長編を選ぶと、途中で止めることになり満足度が下がります。多くの配信・販売サービスには、収録時間や再生時間で並べ替えたり絞り込んだりする機能があります。最初に時間で候補を減らしておくだけで、選ぶ手間はぐっと少なくなります。"
-        },
-        {
-          heading: "気分を「キーワード」に置き換える",
-          body: "「なんとなく落ち着いたものが観たい」といった気分は、そのままでは検索できません。そこで、気分を具体的な言葉に置き換えてみます。たとえば、ゆったりしたい日は「日常」「穏やか」、物語に没頭したい日は「ドラマ」「長編」、気分を切り替えたい日は「コメディ」「短編」といった具合です。自分なりの言い換え表をメモしておくと、毎回迷わずに検索できます。"
-        },
-        {
-          heading: "時間帯ごとの探し方",
-          body: "夜遅い時間帯は、刺激の強い映像より、明るさや音量の変化が穏やかな作品のほうが落ち着いて観られます。休日の昼間など時間に余裕があるときは、シリーズ作品や長編にじっくり取り組むのに向いています。平日の夜は、一話完結型や短編を選ぶと区切りよく観終えられます。観たい時間帯をあらかじめ決めておくと、作品選びそのものに時間をかけすぎることも防げます。"
-        },
-        {
-          heading: "絞り込み条件を組み合わせる",
-          body: "ジャンル、収録時間、配信開始日、評価などの条件は、一つだけでなく組み合わせて使うと効果的です。「ジャンル＋収録時間」で候補を減らし、最後にレビューやサンプル映像で決める、という手順を習慣にすると、検索から再生までの時間が短くなります。よく使う条件の組み合わせは、お気に入り登録やブックマークで保存しておくと便利です。"
-        }
-      ]
-    },
-    {
-      id: "account-safety-checklist",
-      title: "正規配信サービスを安心して利用するためのアカウント管理と購入前チェックリスト",
-      category: "視聴環境・安全対策",
-      date: "2026-11-25",
-      readTime: "約3分",
-      lead: "正規の配信・販売サービスには、安心して作品を楽しむための仕組みが整っています。その仕組みを十分に活かすためにも、利用者側でできるアカウント管理と、購入前に確認しておきたいポイントをまとめました。",
-      sections: [
-        {
-          heading: "パスワードとログイン設定を見直す",
-          body: "アカウントを守る基本は、他のサービスと同じパスワードを使い回さないことです。英数字や記号を組み合わせた長めのパスワードを設定し、サービスが二段階認証に対応している場合は有効にしておきましょう。共有のパソコンで利用したあとは必ずログアウトし、ブラウザにパスワードを保存しないことも大切です。"
-        },
-        {
-          heading: "不審なメールやページに注意する",
-          body: "サービス名をかたったメールやメッセージで、ログイン情報やカード情報の入力を求められることがあります。届いたメールのリンクから直接ログインするのではなく、ブックマークや自分で入力したアドレスからサービスにアクセスする習慣をつけると安心です。少しでもおかしいと感じたら、入力せずにサービスの問い合わせ窓口で確認しましょう。"
-        },
-        {
-          heading: "支払い方法と利用履歴を定期的に確認する",
-          body: "支払い方法の登録内容や購入履歴は、月に一度など定期的に確認するのがおすすめです。身に覚えのない購入がないか、月額プランが意図せず自動更新されていないかをチェックできます。プリペイド型の支払い方法やポイントを利用すれば、使いすぎを防ぎやすくなります。家族と端末を共有している場合は、購入時に確認を求める設定があるかどうかも見ておくと安心です。"
-        },
-        {
-          heading: "購入前のチェックリスト",
-          body: "作品を購入する前に、次の点を確認しておきましょう。①販売・配信しているのが正規のサービスか、②視聴期限（レンタルか購入か）と視聴できる端末の数、③対応している再生環境と画質、④返金やキャンセルの条件、⑤年齢制限や利用規約の内容。これらを確かめておけば、購入後に「思っていたのと違った」と感じることを減らせます。"
-        }
-      ]
-    }
-  ];
-
-  /* ---------- 状態 ---------- */
-  const state = { keyword: "", category: "すべて" };
-  let lastFocus = null;
-
-  /* ---------- DOM ---------- */
   const $ = function (id) { return document.getElementById(id); };
+  const root = document.documentElement;
   const grid = $("grid");
   const empty = $("empty");
   const search = $("search");
   const cats = $("cats");
   const resultCount = $("result-count");
   const articleModal = $("article-modal");
-  const ageModal = $("age-modal");
+
+  /* ---------- 記事データ：HTMLに書いた本文から作る（内容の二重管理をしない） ---------- */
+  const ARTICLES = Array.prototype.map.call(document.querySelectorAll(".article-src"), function (node) {
+    const sections = [];
+    node.querySelectorAll("h4").forEach(function (h) {
+      const p = h.nextElementSibling;
+      sections.push({ heading: h.textContent, body: p ? p.textContent : "" });
+    });
+    return {
+      id: node.dataset.id,
+      title: node.querySelector(".src-title").textContent,
+      category: node.dataset.category,
+      date: node.dataset.date,
+      readTime: node.dataset.readTime,
+      lead: node.querySelector(".src-lead").textContent,
+      sections: sections
+    };
+  });
+  const BY_ID = {};
+  ARTICLES.forEach(function (a) {
+    a.text = [a.title, a.lead].concat(a.sections.map(function (s) { return s.heading + s.body; })).join(" ").toLowerCase();
+    BY_ID[a.id] = a;
+  });
+
+  const state = { keyword: "", category: "すべて" };
+  let lastFocus = null;
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -591,99 +604,38 @@
     return node;
   }
 
-  function formatDate(iso) {
-    const p = iso.split("-");
-    return p[0] + "年" + Number(p[1]) + "月" + Number(p[2]) + "日";
-  }
-
-  function articleText(a) {
-    return [a.title, a.lead].concat(a.sections.map(function (s) { return s.heading + s.body; })).join(" ");
-  }
-
   function lockScroll() {
-    document.body.classList.toggle("locked", !articleModal.hidden || !ageModal.hidden);
+    document.body.classList.toggle("locked", !articleModal.hidden || root.classList.contains("age-pending"));
   }
 
-  /* ---------- 運営者情報 ---------- */
-  $("operator-name").textContent = SITE.operator;
-  $("operator-contact").textContent = SITE.contact;
-
-  /* ---------- カテゴリボタン ---------- */
-  CATEGORIES.forEach(function (name) {
-    const b = el("button", "cat-btn", name);
-    b.type = "button";
-    b.dataset.cat = name;
-    b.setAttribute("aria-pressed", name === state.category ? "true" : "false");
-    if (name === state.category) b.classList.add("active");
-    b.addEventListener("click", function () {
-      state.category = name;
-      cats.querySelectorAll(".cat-btn").forEach(function (x) {
-        const on = x.dataset.cat === name;
-        x.classList.toggle("active", on);
-        x.setAttribute("aria-pressed", on ? "true" : "false");
-      });
-      render();
-    });
-    cats.appendChild(b);
-  });
-
-  /* ---------- 一覧描画 ---------- */
-  function buildMeta(a) {
-    const meta = el("div", "meta");
-    meta.appendChild(el("span", "badge", a.category));
-    const d = el("time", "", formatDate(a.date));
-    d.dateTime = a.date;
-    meta.appendChild(d);
-    meta.appendChild(el("span", "", "読了目安 " + a.readTime));
-    return meta;
-  }
-
-  function buildCard(a) {
-    const li = el("li", "card");
-    li.tabIndex = 0;
-    li.setAttribute("aria-label", a.title + "（記事を開く）");
-
-    const thumb = el("div", "thumb " + (THUMB_CLASS[a.category] || "t-howto"));
-    thumb.setAttribute("aria-hidden", "true");
-    thumb.appendChild(el("span", "thumb-label", a.category));
-
-    const body = el("div", "card-body");
-    body.appendChild(buildMeta(a));
-    body.appendChild(el("h3", "card-title", a.title));
-    body.appendChild(el("p", "card-lead", a.lead));
-    const btn = el("button", "read-btn", "記事を読む →");
-    btn.type = "button";
-    body.appendChild(btn);
-
-    li.appendChild(thumb);
-    li.appendChild(body);
-
-    li.addEventListener("click", function () { openArticle(a.id); });
-    li.addEventListener("keydown", function (e) {
-      if (e.target === li && (e.key === "Enter" || e.key === " ")) {
-        e.preventDefault();
-        openArticle(a.id);
-      }
-    });
-    return li;
-  }
-
-  function filtered() {
-    const kw = state.keyword.trim().toLowerCase();
-    return ARTICLES.filter(function (a) {
-      if (state.category !== "すべて" && a.category !== state.category) return false;
-      if (!kw) return true;
-      return articleText(a).toLowerCase().indexOf(kw) !== -1;
-    });
-  }
-
+  /* ---------- 検索・カテゴリ絞り込み ---------- */
   function render() {
-    const list = filtered();
-    grid.replaceChildren.apply(grid, list.map(buildCard));
-    empty.hidden = list.length !== 0;
-    grid.hidden = list.length === 0;
-    resultCount.textContent = list.length + "件の記事" + (state.category !== "すべて" ? "（" + state.category + "）" : "") + (state.keyword.trim() ? "／キーワード「" + state.keyword.trim() + "」" : "");
+    const kw = state.keyword.trim().toLowerCase();
+    let shown = 0;
+    grid.querySelectorAll(".card").forEach(function (card) {
+      const a = BY_ID[card.dataset.id];
+      const ok = (state.category === "すべて" || a.category === state.category) && (!kw || a.text.indexOf(kw) !== -1);
+      card.hidden = !ok;
+      if (ok) shown++;
+    });
+    empty.hidden = shown !== 0;
+    grid.hidden = shown === 0;
+    resultCount.textContent = shown + "件の記事" + (state.category !== "すべて" ? "（" + state.category + "）" : "") + (kw ? "／キーワード「" + state.keyword.trim() + "」" : "");
   }
+
+  function setCategory(name) {
+    state.category = name;
+    cats.querySelectorAll(".cat-btn").forEach(function (b) {
+      const on = b.dataset.cat === name;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    render();
+  }
+
+  cats.querySelectorAll(".cat-btn").forEach(function (b) {
+    b.addEventListener("click", function () { setCategory(b.dataset.cat); });
+  });
 
   search.addEventListener("input", function () {
     state.keyword = search.value;
@@ -693,18 +645,19 @@
   $("reset-btn").addEventListener("click", function () {
     state.keyword = "";
     search.value = "";
-    cats.querySelector('[data-cat="すべて"]').click();
+    setCategory("すべて");
     search.focus();
   });
 
   /* ---------- 記事詳細モーダル ---------- */
   function openArticle(id) {
-    const a = ARTICLES.find(function (x) { return x.id === id; });
+    const a = BY_ID[id];
     if (!a) return;
     lastFocus = document.activeElement;
 
+    const src = document.getElementById("article-" + id);
     const meta = $("article-meta");
-    meta.replaceChildren.apply(meta, Array.prototype.slice.call(buildMeta(a).childNodes));
+    meta.replaceChildren.apply(meta, Array.prototype.map.call(src.querySelector(".meta").childNodes, function (n) { return n.cloneNode(true); }));
     $("article-title").textContent = a.title;
 
     const body = $("article-body");
@@ -728,12 +681,25 @@
     if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
   }
 
+  grid.querySelectorAll(".card").forEach(function (card) {
+    card.addEventListener("click", function (e) {
+      e.preventDefault();  /* 「記事を読む →」のリンク移動の代わりにモーダルを開く */
+      openArticle(card.dataset.id);
+    });
+    card.addEventListener("keydown", function (e) {
+      if (e.target === card && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        openArticle(card.dataset.id);
+      }
+    });
+  });
+
   articleModal.querySelectorAll("[data-close-article]").forEach(function (n) {
     n.addEventListener("click", closeArticle);
   });
 
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && ageModal.hidden) closeArticle();
+    if (e.key === "Escape" && !root.classList.contains("age-pending")) closeArticle();
   });
 
   /* ---------- ナビゲーション ---------- */
@@ -745,25 +711,15 @@
   });
 
   /* ---------- 年齢確認 ---------- */
-  function isVerified() {
-    try { return sessionStorage.getItem("age_verified") === "true"; }
-    catch (err) { return false; }
-  }
-
-  if (!isVerified()) {
-    ageModal.hidden = false;
+  if (root.classList.contains("age-pending")) {
     lockScroll();
     $("age-yes").focus();
   }
 
   $("age-yes").addEventListener("click", function () {
     try { sessionStorage.setItem("age_verified", "true"); } catch (err) { /* 保存できない環境では次回も確認を表示する */ }
-    ageModal.hidden = true;
+    root.classList.remove("age-pending");
     lockScroll();
-  });
-
-  $("age-no").addEventListener("click", function () {
-    window.location.href = "https://www.google.co.jp/";
   });
 
   /* ---------- 初期表示 ---------- */
