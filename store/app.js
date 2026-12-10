@@ -179,10 +179,23 @@ function fitRect(img,x,y,w,h){
   return {x:x+(w-dw)/2,y:y+(h-dh)/2,w:dw,h:dh};
 }
 function drawImageContain(ctx,img,x,y,w,h){const r=fitRect(img,x,y,w,h);ctx.drawImage(img,r.x,r.y,r.w,r.h);return r;}
+// DVDジャケットの展開図（左＝ウラ面／中央の細い帯＝背表紙／右＝オモテ面）の判定
+// 横長（幅÷高さ 1.25 以上）なら展開図として扱い、下の割合で3つの面に分けて貼る（3つを合わせると画像全体＝100%）
+const SPREAD_MIN_AR=1.25, SPREAD_BACK=0.47, SPREAD_FRONT=0.53;
+const imgW=img=>img.naturalWidth||img.width, imgH=img=>img.naturalHeight||img.height;
+const isSpread=img=>!!img&&imgW(img)/imgH(img)>=SPREAD_MIN_AR;
+const SPREAD_PARTS={back:[0,SPREAD_BACK],spine:[SPREAD_BACK,SPREAD_FRONT],front:[SPREAD_FRONT,1]};
+// 展開図のうち1つの面に当たる部分を、枠の中に縦横比を保って描く（棚のケース用）
+function drawSpreadPart(ctx,img,part,x,y,w,h){
+  const [a,b]=SPREAD_PARTS[part], sx=imgW(img)*a, sw=imgW(img)*(b-a), sh=imgH(img);
+  const s=Math.min(w/sw,h/sh), dw=sw*s, dh=sh*s;
+  ctx.drawImage(img,sx,0,sw,sh,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
+}
 function drawFront(ctx,w,h,item,img){
   if(img){ // 本物のパッケージ画像：黒いケースの中にそのまま置く（文字・POP・光沢・グラデーションは重ねない）
     ctx.fillStyle='#0d0e12';ctx.fillRect(0,0,w,h);
-    drawImageContain(ctx,img,0,0,w,h);
+    if(isSpread(img))drawSpreadPart(ctx,img,'front',0,0,w,h); // 展開図ならオモテ面の部分
+    else drawImageContain(ctx,img,0,0,w,h);                   // 表面だけの画像は全体
     return;
   }
   drawPlaceholderFront(ctx,w,h,item);
@@ -247,8 +260,10 @@ function drawVertical(ctx,text,cx,top,bottom,maxW,font){
   }
 }
 // --- 背表紙 ---
-// 背表紙は細長く、パッケージ画像を入れると切り抜きになるため画像は使わない（タイトルと棚番号だけ）
+// 背表紙：展開図の画像があれば、その中央の帯（本物の背表紙）をそのまま貼る（文字や棚番号は重ねない）
+// 表面だけの画像・画像なしのときは、タイトルと棚番号のレトロな背表紙
 function drawSpine(ctx,w,h,item,_img,lite){
+  if(_img&&isSpread(_img)){ctx.fillStyle='#0d0e12';ctx.fillRect(0,0,w,h);drawSpreadPart(ctx,_img,'spine',0,0,w,h);return;}
   const {hue}=palette(item); const a=AISLE[item.aisle]||AISLE.trend;
   ctx.fillStyle='#141419';ctx.fillRect(0,0,w,h);
   const m=w*0.08, iw=w-2*m;
@@ -386,7 +401,8 @@ function resize(){
 }
 let mainDirty=true;
 const DEBUG=/[?&]debug/.test(location.search)?(window.__yv={n:0,tp:(x,z,yaw,pitch=-0.1)=>{P.x=x;P.z=z;P.yaw=yaw;P.pitch=pitch;},stats:()=>({atlases:atlases.map(a=>a.kind+':'+a.n),onShelf:S.onShelf,items:S.items.length,queue:paintQueue.length,slots:slotQueue.size}),
-  state:()=>S,tex:()=>texStat,pv:()=>pv,cam:()=>camera,pick:k=>{const it=S.items.find(i=>i.key===k);if(it)openPreview(it,null);}}):null; // ?debug のときだけ（動作確認用）
+  state:()=>S,tex:()=>texStat,pv:()=>pv,cam:()=>camera,pvr:()=>pvRenderer,pvs:()=>pvScene,
+  slotPx:(key,kind)=>{const it=S.items.find(i=>i.key===key);const sl=it&&(kind==='face'?it._fslot:it._slot);if(!sl)return null;const {x,y}=sl.a.pos(sl.idx);return [...sl.a.x.getImageData((x+sl.a.w/2)|0,(y+sl.a.h/2)|0,1,1).data];},pick:k=>{const it=S.items.find(i=>i.key===k);if(it)openPreview(it,null);}}):null; // ?debug のときだけ（動作確認用）
 
 function mkCanvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw&&draw(c.getContext('2d'),w,h);return c;}
 function toTex(c,{repeat}={}){const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,MAX_ANISO);if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat[0],repeat[1]);}return t;}
@@ -1007,7 +1023,7 @@ function paintSlot(item,kind,img){
   try{if(kind==='face'){ctx.fillStyle='#111';ctx.fillRect(0,0,a.w,a.h);ctx.translate(2,2);drawFront(ctx,a.w-4,a.h-4,item,img||null);}else drawSpine(ctx,a.w,a.h,item,img||null,true);}catch{}
   ctx.restore();queueSlot(a,sl.idx);
 }
-function pumpSpines(budget){const t0=performance.now();while(paintQueue.length&&performance.now()-t0<budget){const [it,k]=paintQueue.shift();if(k==='face'?it._fslot:it._slot)paintSlot(it,k,k==='face'?it._img:null);}}
+function pumpSpines(budget){const t0=performance.now();while(paintQueue.length&&performance.now()-t0<budget){const [it,k]=paintQueue.shift();if(k==='face'?it._fslot:it._slot)paintSlot(it,k,it._img||null);}}
 const slotQueue=new Map(), _dstPos=new THREE.Vector2();
 const scratch={};
 function scratchFor(a){const k=a.kind;if(!scratch[k]){const c=document.createElement('canvas');c.width=a.w;c.height=a.h;scratch[k]={c,x:c.getContext('2d'),t:new THREE.CanvasTexture(c)};}return scratch[k];}
@@ -1059,7 +1075,17 @@ function buildInstances(){
   }
   pendingInst=[];
 }
-function pumpTiny(){} // 背表紙には画像を使わないため何もしない
+// 背表紙向きに並んだケース：近くのものから画像を読み、展開図なら中央の帯（本物の背表紙）に貼り替える
+const SHELF_IMG_W=480; // 棚用に読み込む画像の最大幅（展開図でもオモテ面・背表紙が粗くならない大きさ）
+let tinyActive=0,lastTiny=0;
+function pumpTiny(now){
+  if(now-lastTiny<450||tinyActive>=6||texBlocked())return;lastTiny=now;
+  const cx=camera.position.x,cz=camera.position.z,cand=[];
+  for(const it of S.items){if(!it._slot||it._img||it._tinyTried||!it.posterSmall||!it._pos)continue;const d=(it._pos.x-cx)**2+(it._pos.z-cz)**2;if(d<42)cand.push([d,it]);}
+  cand.sort((a,b)=>a[0]-b[0]);
+  for(const [,it] of cand.slice(0,6-tinyActive)){it._tinyTried=true;tinyActive++;
+    loadImg(it.posterSmall,SHELF_IMG_W).then(img=>{tinyActive--;if(img)applyShelfImg(it,img);});}
+}
 // ジャケット画像（APIの画像URL）
 const imgCache=new Map(), IMG_CACHE_MAX=500;
 function loadImgOnce(url){return new Promise(res=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>res(im);im.onerror=()=>res(null);im.src=url;setTimeout(()=>res(null),9000);});}
@@ -1097,13 +1123,18 @@ function loadImg(url,maxW=0){
 }
 
 function attachPoster(item){
-  // 表紙が見えている作品（面陳列・店長おすすめ台）だけポスターを取得。失敗時は幾何学アートのまま
+  // 表紙が見えている作品（面陳列・店長おすすめ台）だけ先に画像を取得。失敗時はレトロケースのまま
   if(!item.posterSmall||!(item._fr||item._fslot))return;
-  loadImg(item.posterSmall,220).then(img=>{
-    if(!img)return;item._img=img;
-    if(item._fslot)paintSlot(item,'face',img);
-    if(item._fr){try{drawFront(item._fr.c.getContext('2d'),170,238,item,img);item._fr.t.needsUpdate=true;mainDirty=true;}catch{}}
-  });
+  loadImg(item.posterSmall,SHELF_IMG_W).then(img=>{if(img)applyShelfImg(item,img);});
+}
+// 読み込めた画像を、その作品の棚のケース（オモテ面・背表紙）に反映する
+function applyShelfImg(item,img){
+  item._img=img;
+  if(item._fslot)paintSlot(item,'face',img);
+  if(item._slot&&isSpread(img))paintSlot(item,'spine',img);
+  if(item._fr){try{drawFront(item._fr.c.getContext('2d'),170,238,item,img);item._fr.t.needsUpdate=true;}catch{}}
+  if(item._sp&&isSpread(img)){try{drawSpine(item._sp.c.getContext('2d'),36,320,item,img);item._sp.t.needsUpdate=true;}catch{}}
+  mainDirty=true;
 }
 
 /* ---------------------------------------------------------------------
@@ -1820,23 +1851,48 @@ function pvTarget(out){
 // 手に取ったケースの形：画像が読めたら naturalWidth/naturalHeight の比率に合わせて作り直す（引き伸ばし・見切れなし）
 function pvDims(item){
   const img=item._imgHi;
-  if(!img)return {w:CW,h:CH};
-  const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height, ar=iw/ih;
-  return ar>=1?{w:CH,h:CH/ar}:{w:CH*ar,h:CH};
+  if(!img)return {w:CW,h:CH,d:CD,spread:false};
+  const ar=imgW(img)/imgH(img);
+  if(ar>=SPREAD_MIN_AR){
+    // 展開図：高さを標準のケースにそろえ、オモテ面の幅と背幅は、展開図でその面に当たる部分の比率から決める
+    return {w:CH*ar*(1-SPREAD_FRONT),h:CH,d:CH*ar*(SPREAD_FRONT-SPREAD_BACK),spread:true};
+  }
+  // 表面だけの画像：画像の縦横比のままオモテ面に貼る
+  return ar>=1?{w:CH,h:CH/ar,d:CD,spread:false}:{w:CH*ar,h:CH,d:CD,spread:false};
 }
-function pvGeometry(item){const {w,h}=pvDims(item);return item._imgHi?new THREE.BoxGeometry(w,h,CD):CASE_GEO;}
+// 展開図を巻き付ける箱：BoxGeometry の面の順番は +x, -x(背表紙), +y, -y, +z(オモテ面), -z(ウラ面)。各面4頂点
+// 横方向のUVだけを、展開図の該当部分（ウラ 0〜0.47／背 0.47〜0.53／オモテ 0.53〜1）に付け替える。縦方向は画像の上から下まで全部
+function spreadBoxGeometry(w,h,d){
+  const g=new THREE.BoxGeometry(w,h,d), uv=g.attributes.uv;
+  for(const [face,[a,b]] of [[1,SPREAD_PARTS.spine],[4,SPREAD_PARTS.front],[5,SPREAD_PARTS.back]]){
+    for(let k=0;k<4;k++){const i=face*4+k;uv.setX(i,a+uv.getX(i)*(b-a));}
+  }
+  uv.needsUpdate=true;
+  return g;
+}
+function pvGeometry(item){
+  if(!item._imgHi)return CASE_GEO;
+  const {w,h,d,spread}=pvDims(item);
+  return spread?spreadBoxGeometry(w,h,d):new THREE.BoxGeometry(w,h,d);
+}
 function pvMaterials(item){
   const ph=(map)=>new THREE.MeshPhongMaterial({map,shininess:70,specular:new THREE.Color('#3c3c44')});
-  const basic=(map)=>new THREE.MeshBasicMaterial({map}); // 表と裏は照明を当てず、画像・文字の色をそのまま出す
+  const basic=(map)=>new THREE.MeshBasicMaterial({map}); // 画像の面は照明を当てず、画像の色をそのまま出す
+  const edge=new THREE.MeshPhongMaterial({map:pvEdge,shininess:40,specular:new THREE.Color('#222')}); // 開き口側：黒いトールケース
+  const top=new THREE.MeshPhongMaterial({map:pvTop,shininess:40,specular:new THREE.Color('#222')});   // 上下：黒いトールケース
   const img=item._imgHi;
+  if(img&&isSpread(img)){
+    // 展開図：1枚の画像（縮小以外の加工なし）を、背表紙・オモテ面・ウラ面の3面で共有する
+    const s=Math.min(1,2048/Math.max(imgW(img),imgH(img)));
+    const jacket=basic(toTex(mkCanvas(Math.round(imgW(img)*s),Math.round(imgH(img)*s),(x,w,h)=>x.drawImage(img,0,0,w,h))));
+    return [edge,jacket,top,top,jacket,jacket];
+  }
   let fw=512, fh=717;
-  if(img){const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height, s=Math.min(1,1024/Math.max(iw,ih));fw=Math.round(iw*s);fh=Math.round(ih*s);}
+  if(img){const s=Math.min(1,1024/Math.max(imgW(img),imgH(img)));fw=Math.round(imgW(img)*s);fh=Math.round(imgH(img)*s);}
   const front=toTex(mkCanvas(fw,fh,(x,w,h)=>{if(img)x.drawImage(img,0,0,w,h);else drawFront(x,w,h,item,null);}));
   const bw=img?Math.round(1024*Math.min(1,fw/fh)):512, bh=img?Math.round(bw*fh/fw):717;
-  const back=toTex(mkCanvas(bw,bh,(x,w,h)=>drawBack(x,w,h,item)));
-  const spine=toTex(mkCanvas(72,717,(x,w,h)=>drawSpine(x,w,h,item,null)));
-  const edge=new THREE.MeshPhongMaterial({map:pvEdge,shininess:40,specular:new THREE.Color('#222')});
-  const top=new THREE.MeshPhongMaterial({map:pvTop,shininess:40,specular:new THREE.Color('#222')});
+  const back=toTex(mkCanvas(bw,bh,(x,w,h)=>drawBack(x,w,h,item)));     // 裏面：作品データ（レトロケースの裏面）
+  const spine=toTex(mkCanvas(72,717,(x,w,h)=>drawSpine(x,w,h,item,null))); // 背表紙：レトロケースの背表紙
   return [edge,ph(spine),top,top,basic(front),basic(back)];
 }
 function disposePvMats(mats){const seen=new Set();for(const m of mats){if(seen.has(m))continue;seen.add(m);if(m.map&&m.map!==pvEdge&&m.map!==pvTop)m.map.dispose();m.dispose();}}
@@ -1850,18 +1906,18 @@ function openPreview(item,shelfMesh){
   if(shelfMesh){shelfMesh.getWorldPosition(from.p);shelfMesh.getWorldQuaternion(from.q);shelfMesh.visible=false;}
   else{_v.set(0,-1.2,-0.8).applyQuaternion(camera.quaternion);from.p.copy(camera.position).add(_v);from.q.copy(camera.quaternion);}
   pvScene.add(mesh);
-  pv={item,shelfMesh,mesh,from,w:dims.w,h:dims.h,phase:'in',t:0,yaw:0.42,tilt:0.08,vel:0,drag:null,flip:null,target:{p:new THREE.Vector3(),q:new THREE.Quaternion()}};
+  pv={item,shelfMesh,mesh,from,w:dims.w,h:dims.h,spread:dims.spread,phase:'in',t:0,yaw:0.22,tilt:0.06,vel:0,drag:null,flip:null,target:{p:new THREE.Vector3(),q:new THREE.Quaternion()}};
   canvas.classList.add('dim');pvCanvas.classList.add('on');document.body.classList.add('pvopen');
   $('cross').classList.add('hidden');
   fillPanel();$('pvui').classList.remove('hidden');$('pvDrawer').classList.add('hidden');$('pvPop').classList.remove('on');
   mainDirty=true;
   {
-    Promise.all([Promise.resolve(),item.poster?loadImg(item.poster,1024):Promise.resolve(null),loadFonts(pvText(item),ALL_FONTS)]).then(([,img])=>{
+    Promise.all([Promise.resolve(),item.poster?loadImg(item.poster,1600):Promise.resolve(null),loadFonts(pvText(item),ALL_FONTS)]).then(([,img])=>{
       if(img)item._imgHi=img;
       if(pv&&pv.item===item){
         const old=pv.mesh.material;pv.mesh.material=pvMaterials(item);disposePvMats(old);
         const og=pv.mesh.geometry;pv.mesh.geometry=pvGeometry(item);if(og!==CASE_GEO&&og!==pv.mesh.geometry)og.dispose();
-        const d=pvDims(item);pv.w=d.w;pv.h=d.h;
+        const d=pvDims(item);pv.w=d.w;pv.h=d.h;pv.spread=d.spread;pv.showBack=undefined;
       }
     });
   }
@@ -1882,7 +1938,7 @@ function pvUpdate(dt,now){
   if(!pv)return;
   pvRig.position.copy(camera.position);pvRig.quaternion.copy(camera.quaternion);
   if(pv.flip){pv.flip.t=Math.min(1,pv.flip.t+dt/0.7);pv.yaw=pv.flip.from+(pv.flip.to-pv.flip.from)*easeInOut(pv.flip.t);if(pv.flip.t>=1)pv.flip=null;}
-  else if(!pv.drag){pv.yaw+=pv.vel*dt;pv.vel*=Math.pow(0.04,dt);pv.tilt+=(0.08-pv.tilt)*Math.min(1,dt*3);}
+  else if(!pv.drag){pv.yaw+=pv.vel*dt;pv.vel*=Math.pow(0.04,dt);pv.tilt+=(0.06-pv.tilt)*Math.min(1,dt*3);}
   pvTarget(pv.target);
   const M=pv.mesh;
   if(pv.phase==='in'){
@@ -1901,7 +1957,7 @@ function pvUpdate(dt,now){
     if(pv.t>=1){finishPreview();return;}
   }
   const back=Math.cos(pv.yaw)<0;
-  if(back!==pv.showBack){pv.showBack=back;$('pvFlip').textContent=back?'🔄 表に戻す':'🔄 裏返して作品データを見る';}
+  if(back!==pv.showBack){pv.showBack=back;$('pvFlip').textContent=back?'🔄 表に戻す':(pv.spread?'🔄 裏返してウラ面を見る':'🔄 裏返して作品データを見る');}
 }
 // ドラッグで回転
 pvCanvas.addEventListener('pointerdown',e=>{if(!pv||pv.phase!=='open')return;pv.drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};pv.vel=0;pv.flip=null;pvCanvas.style.cursor='grabbing';try{pvCanvas.setPointerCapture(e.pointerId);}catch{}});
