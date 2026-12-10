@@ -15,5 +15,7 @@ services:
         value: https://ippo100-bit.github.io
       - key: SERVE_STATIC
         value: "false"
+      - key: ENABLE_IMAGE_PROXY
+        value: "true"
       - key: PYTHON_VERSION
         value: 3.12.7

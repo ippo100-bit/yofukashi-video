@@ -1074,12 +1074,19 @@ async function decodeImg(url,maxW){
     return bmp;
   }catch{return null;}
 }
-// 画像の中継（プロキシ）は使わない。公式の画像URLを直接読み込み、CORS制限などで読めなければ null を返す
-// 最初から何枚も続けて読めない場合は、以降の読み込みを止めて通信を節約する（表示はレトロケースのまま）
+// 3D用の画像は、APIサーバーの /api/image-proxy 経由で読み込む（公式の画像をそのまま中継してもらい、CORSの制限を避ける）
+// 中継が使えない・読めないときは null を返す（＝レトロVHS風の代わりのケースのまま）
+// 最初から何枚も続けて読めない場合は、以降の読み込みを止めて通信を節約する
 const texStat={ok:0,ng:0};
 const texBlocked=()=>texStat.ok===0&&texStat.ng>=8;
+function texUrl(url){
+  const ep=API.MODE==='proxy'&&API.IMAGE_PROXY_ENDPOINT;
+  if(!ep||proxyUnavailableHere(ep))return url;
+  try{const u=new URL(ep,location.href);u.searchParams.set('url',url);return u.href;}catch{return url;}
+}
 function loadImg(url,maxW=0){
   if(!url||texBlocked())return Promise.resolve(null);
+  url=texUrl(url);
   const key=url+'|'+maxW;
   if(imgCache.has(key)){const p=imgCache.get(key);imgCache.delete(key);imgCache.set(key,p);return p;}
   // 読めないときは null（呼び出し側でVHS風の自動生成ジャケットのまま）
@@ -1399,7 +1406,7 @@ function countKinds(list){return {total:list.length};}
 // ---- FANZA Webサービス（server.py が中継）。設定は config.js（公開してよい値だけ）/ .env（api_id など秘密の値）----
 // config.js が無い場合はモック（架空データ）で動く
 const APP_CONFIG=window.APP_CONFIG||null;
-const API={LABEL:'FANZA',SOURCE_NAME:'FANZA',PROXY_ENDPOINT:'/api/items',KEYWORDS:[''],HITS:100,PAGES:3,OFFSET_START:1,SORT:'rank',TIMEOUT_MS:75000,RETRIES:3,
+const API={LABEL:'FANZA',SOURCE_NAME:'FANZA',PROXY_ENDPOINT:'/api/items',IMAGE_PROXY_ENDPOINT:'',KEYWORDS:[''],HITS:100,PAGES:3,OFFSET_START:1,SORT:'rank',TIMEOUT_MS:75000,RETRIES:3,
   ...((APP_CONFIG&&APP_CONFIG.API)||{})};
 // USE_MOCK: true → 架空のモックデータ / false → server.py 経由でFANZA Webサービスから取得
 API.MODE=(APP_CONFIG&&APP_CONFIG.USE_MOCK===false)?'proxy':'mock';

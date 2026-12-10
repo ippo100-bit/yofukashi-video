@@ -6,18 +6,25 @@
     api_id は .env の DMM_API_ID から読み、ブラウザには一切出さない。
     過激・暴力・非同意・未成年を連想させる語を含む作品は、ここで除外する（NG_WORDS）。
 - GET /api/health  … 動作確認（api_id の中身は返さない）
-- 画像の中継（プロキシ）はしない。パッケージ画像はブラウザが公式の画像URLから直接読み込む。
+- GET /api/image-proxy?url=…  … 3D表示用のパッケージ画像の透過中継（CORS対策）
+    受け付けるのは https://pics.dmm.co.jp/ と https://p.dmm.co.jp/ の画像だけ（SSRF・オープンプロキシ対策）。
+    画像はディスクに保存せず、加工・リサイズ・トリミングもせず、元の Content-Type のままストリームで返す。
+    .env の ENABLE_IMAGE_PROXY=false で止められる（止めると3Dのケースはレトロケースで表示される）。
 - ローカル確認用に、トップページ（index.html）と 3D店舗（store/）も配信する（.env や server.py は配信しない）。
 
 起動（ローカル）:  python server.py   →  http://localhost:8000
 起動（Render）  :  uvicorn server:app --host 0.0.0.0 --port $PORT
 """
 
+import asyncio
+import ipaddress
 import os
 import re
+import socket
 import time
 import unicodedata
 from pathlib import Path
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 import uvicorn
@@ -25,7 +32,8 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from starlette.background import BackgroundTask
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -42,6 +50,13 @@ API_TIMEOUT = float(os.getenv("API_TIMEOUT", "15"))
 CACHE_TTL = int(os.getenv("CACHE_TTL", "600"))  # 同じ条件の取得結果を使い回す秒数（DMM APIへの負荷を減らす）
 DEFAULT_ORIGINS = "http://localhost:8000,http://127.0.0.1:8000,https://ippo100-bit.github.io"
 ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()]
+# ---- 画像の透過中継（3D表示用） ----
+ENABLE_IMAGE_PROXY = os.getenv("ENABLE_IMAGE_PROXY", "true").strip().lower() in ("1", "true", "yes", "on")
+IMAGE_PREFIXES = ("https://pics.dmm.co.jp/", "https://p.dmm.co.jp/")  # この2つで始まるURLだけを中継する
+IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+IMAGE_MAX_BYTES = 10 * 1024 * 1024   # 1枚あたりの上限（パッケージ画像としては十分に大きい値）
+IMAGE_CACHE_CONTROL = "public, max-age=86400"  # ブラウザに1日キャッシュさせる（サーバーには保存しない）
+
 # ローカル確認用にトップページと3D店舗も配信するか（Render では false にして API だけにする）
 SERVE_STATIC = os.getenv("SERVE_STATIC", "true").strip().lower() in ("1", "true", "yes", "on")
 HOST = os.getenv("HOST", "127.0.0.1")
@@ -201,9 +216,99 @@ async def items(
     return body
 
 
+def image_url_allowed(url: str) -> bool:
+    """許可した2つのホストの https URL だけを通す（ユーザー名・ポート指定・別ホストは不可）"""
+    if not isinstance(url, str) or len(url) > 2048 or not url.startswith(IMAGE_PREFIXES):
+        return False
+    try:
+        u = urlsplit(url)
+        port = u.port
+    except ValueError:
+        return False
+    allowed_hosts = {urlsplit(p).hostname for p in IMAGE_PREFIXES}
+    return (u.scheme == "https" and u.hostname in allowed_hosts and u.username is None
+            and u.password is None and port in (None, 443) and "\\" not in url)
+
+
+async def is_public_host(host: str) -> bool:
+    """名前解決した結果がすべてグローバルIPか（プライベート・ループバック・リンクローカル等なら拒否）"""
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    addrs = {info[4][0] for info in infos}
+    return bool(addrs) and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs)
+
+
+_img_client = None
+
+
+def image_client() -> httpx.AsyncClient:
+    global _img_client
+    if _img_client is None:
+        _img_client = httpx.AsyncClient(timeout=httpx.Timeout(15.0), follow_redirects=False,
+                                        limits=httpx.Limits(max_connections=20, max_keepalive_connections=10))
+    return _img_client
+
+
+@app.get("/api/image-proxy")
+async def image_proxy(url: str = Query(..., max_length=2048)):
+    if not ENABLE_IMAGE_PROXY:
+        return error(404, "disabled", "画像の中継は無効になっています")
+    if not image_url_allowed(url):
+        return error(400, "bad_url", "許可されていない画像URLです")
+    client = image_client()
+    target = url
+    for _ in range(4):  # リダイレクトは自前で追い、行き先も毎回チェックする（最大3回）
+        if not await is_public_host(urlsplit(target).hostname):
+            return error(403, "forbidden_host", "許可されていない接続先です")
+        req = client.build_request("GET", target, headers={"Accept": ",".join(IMAGE_TYPES), "Accept-Encoding": "identity",
+                                                           "User-Agent": "yofukashi-video-image-proxy"})
+        try:
+            r = await client.send(req, stream=True)
+        except httpx.TimeoutException:
+            return error(504, "upstream_timeout", "画像サーバーの応答がタイムアウトしました")
+        except httpx.HTTPError:
+            return error(502, "upstream_unreachable", "画像サーバーに接続できませんでした")
+        if r.status_code in (301, 302, 303, 307, 308):
+            nxt = urljoin(target, r.headers.get("location", ""))
+            await r.aclose()
+            if not image_url_allowed(nxt):
+                return error(403, "forbidden_redirect", "許可されていない場所へのリダイレクトです")
+            target = nxt
+            continue
+        break
+    else:
+        await r.aclose()
+        return error(502, "too_many_redirects", "リダイレクトが多すぎます")
+
+    ctype = r.headers.get("content-type", "")
+    length = r.headers.get("content-length")
+    if r.status_code != 200 or ctype.split(";")[0].strip().lower() not in IMAGE_TYPES or r.headers.get("content-encoding"):
+        status = r.status_code
+        await r.aclose()
+        return error(404 if status == 404 else 502, "upstream_not_image", f"画像を取得できませんでした（HTTP {status}）")
+    if length and length.isdigit() and int(length) > IMAGE_MAX_BYTES:
+        await r.aclose()
+        return error(502, "too_large", "画像が大きすぎます")
+
+    async def body():
+        sent = 0
+        async for chunk in r.aiter_raw():  # 受け取ったバイト列をそのまま流す（デコード・加工なし）
+            sent += len(chunk)
+            if sent > IMAGE_MAX_BYTES:
+                break
+            yield chunk
+
+    headers = {"Cache-Control": IMAGE_CACHE_CONTROL, "X-Content-Type-Options": "nosniff"}
+    if length and length.isdigit():
+        headers["Content-Length"] = length
+    return StreamingResponse(body(), status_code=200, media_type=ctype, headers=headers, background=BackgroundTask(r.aclose))
+
+
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "configured": bool(DMM_API_ID), "affiliate_id": DMM_AFFILIATE_ID}
+    return {"ok": True, "configured": bool(DMM_API_ID), "affiliate_id": DMM_AFFILIATE_ID, "image_proxy": ENABLE_IMAGE_PROXY}
 
 
 # ---- ローカル確認用の静的配信（決めたファイルだけ。.env / server.py などは配信しない） ----

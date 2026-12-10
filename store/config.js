@@ -7,16 +7,18 @@
   var RENDER_API_ORIGIN = "";
 
   var onPages = /\.github\.io$/i.test(location.hostname);
+  // ローカル（python server.py → http://localhost:8000）では同じサーバー、GitHub Pages では Render の server.py を使う
+  var configured = !onPages || !!RENDER_API_ORIGIN;
+  var apiOrigin = onPages ? RENDER_API_ORIGIN.replace(/\/+$/, "") : "";
   window.APP_CONFIG = {
     // true にすると、APIを使わず架空のモックデータで動作確認できる
     USE_MOCK: false,
 
     API: {
-      // ローカル（python server.py → http://localhost:8000）では同じサーバーの /api/items
-      // GitHub Pages では Render の server.py を使う（未設定の間は「見本の棚」を表示）
-      PROXY_ENDPOINT: onPages
-        ? (RENDER_API_ORIGIN ? RENDER_API_ORIGIN.replace(/\/+$/, "") + "/api/items" : "")
-        : "/api/items",
+      // 作品データ（未設定の間は「見本の棚」を表示）
+      PROXY_ENDPOINT: configured ? apiOrigin + "/api/items" : "",
+      // 3D空間のケースに貼る画像の透過中継（CORS対策）。空にすると公式URLを直接読み、読めなければレトロケース
+      IMAGE_PROXY_ENDPOINT: configured ? apiOrigin + "/api/image-proxy" : "",
 
       LABEL: "FANZA",        // 店内の表示名
       SOURCE_NAME: "FANZA",  // 購入・視聴ボタンの表示名
