@@ -287,6 +287,69 @@
     html { scroll-behavior: auto; }
     .card { transition: none; }
   }
+
+  /* ---------- 3D店舗（入口と全画面表示） ---------- */
+  .store-entry { margin-bottom: 48px; }
+  .store-box {
+    display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 22px;
+    padding: 22px; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  }
+  .store-front {
+    position: relative; min-height: 190px; overflow: hidden;
+    background: linear-gradient(180deg, #1b2233 0%, #0f131c 62%, #2a1d12 100%);
+    border: 1px solid var(--line); border-radius: 10px;
+  }
+  .store-front::before {
+    content: ""; position: absolute; left: 12%; right: 12%; top: 36%; bottom: 0;
+    background: repeating-linear-gradient(90deg, rgba(245,158,11,.2) 0 18px, rgba(255,255,255,.05) 18px 22px);
+    border: 1px solid rgba(245,158,11,.4); border-bottom: 0;
+  }
+  .store-noren {
+    position: absolute; left: 50%; top: 16%; transform: translateX(-50%);
+    padding: 6px 14px; background: #8a1f1f; color: #fff3e0; border-radius: 2px;
+    font-weight: 800; letter-spacing: .2em; white-space: nowrap;
+  }
+  .store-sign {
+    position: absolute; right: 10px; top: 10px; padding: 1px 6px;
+    border: 1px solid var(--acc-dark); border-radius: 3px;
+    color: var(--acc); font-size: 11px; letter-spacing: .14em;
+  }
+  .store-points { margin: 0 0 16px; padding-left: 1.2em; color: var(--sub); font-size: 14.5px; }
+  .store-points li { margin-bottom: 4px; }
+  a.store-open { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 26px; text-decoration: none; }
+  .store-note { margin: 10px 0 0; color: var(--mut); font-size: 12.5px; }
+  /* 全画面表示：最上部のPR表記の下に重ね、下の帯にクレジットを常に表示する */
+  .store-overlay {
+    position: fixed; top: var(--pr-h); left: 0; right: 0; bottom: 0; z-index: 850;
+    display: flex; flex-direction: column; background: #000;
+  }
+  .store-overlay[hidden] { display: none; }
+  html.store-open body { overflow: hidden; }
+  .store-bar, .store-foot {
+    flex: none; display: flex; align-items: center; gap: 12px;
+    padding: 6px 12px; background: #111520; font-size: 13px; line-height: 1.5;
+  }
+  .store-bar { border-bottom: 1px solid var(--line); }
+  .store-foot {
+    justify-content: space-between; flex-wrap: wrap; row-gap: 2px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line); color: var(--sub); font-size: 12px;
+  }
+  .store-foot strong { color: var(--acc); }
+  .store-exit {
+    min-height: 36px; padding: 0 14px;
+    background: transparent; color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  .store-exit:hover { border-color: var(--sub); }
+  .store-bar-title { color: var(--sub); font-weight: 700; }
+  .store-frame { flex: 1; width: 100%; min-height: 0; border: 0; display: block; background: #000; }
+  .api-credit { margin: 10px 0 0; text-align: center; font-size: 12.5px; color: var(--mut); }
+  @media (max-width: 640px) {
+    .store-box { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .store-front { min-height: 150px; }
+    .store-bar-title { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -316,6 +379,27 @@
         <p class="hero-kicker">ABOUT THIS SITE</p>
         <h2>夜更かし前の作品選びを、<br>少しだけ迷わなくするための読みもの。</h2>
         <p class="hero-stance">本サイトは個人のWeb開発者が運営する映像作品選び・ジャンル解説・視聴環境レビューメディアです。動画や画像の無断アップロード・配信・違法サイトへの誘導は一切行っておらず、すべての作品は正規の配信・販売サービスへ案内する方針で運営しています。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="store" class="wrap store-entry" aria-labelledby="store-title">
+    <h2 id="store-title" class="section-title">3D店舗（β）</h2>
+    <p class="section-lead">深夜のレンタルビデオ店を歩くように、FANZAの作品を棚から探せる3Dページです。作品データとパッケージ画像は FANZA Webサービス から取得し、画像は加工せずに表示しています。</p>
+    <div class="store-box">
+      <div class="store-front" aria-hidden="true">
+        <span class="store-noren">夜更かしビデオ</span>
+        <span class="store-sign">LATE NIGHT</span>
+      </div>
+      <div>
+        <ul class="store-points">
+          <li>棚のケースを手に取ると、出演者・メーカー・発売日などの作品データを確認できます。</li>
+          <li>購入・視聴はFANZAの作品ページで行います（【PR】アフィリエイトリンク）。</li>
+          <li>PC：WASD・矢印キーで移動、ドラッグで見回し。スマホ：画面をなぞって移動。</li>
+        </ul>
+        <a class="btn-primary store-open" id="store-open" href="store/">3D店舗に入る</a>
+        <p class="store-note">※JavaScriptとWebGLが必要です。データ量が多めのため、Wi-Fi環境をおすすめします。</p>
+        <noscript><p class="store-note">現在JavaScriptが無効のため、3D店舗は表示できません。下の記事一覧はそのままお読みいただけます。</p></noscript>
       </div>
     </div>
   </section>
@@ -525,8 +609,22 @@
       </section>
     </div>
     <p class="copyright">© 2026 夜更かしビデオ（yofukashi-video）</p>
+    <p class="api-credit">Powered by <a href="https://affiliate.dmm.com/api/">FANZA Webサービス</a></p>
   </div>
 </footer>
+
+<!-- 3D店舗（全画面）。最上部のPR表記は見えたまま、下の帯にクレジットを常に表示 -->
+<div class="store-overlay" id="store-overlay" hidden>
+  <div class="store-bar">
+    <button type="button" class="store-exit" id="store-exit">← 店を出る</button>
+    <span class="store-bar-title">夜更かしビデオ 3D店舗</span>
+  </div>
+  <iframe class="store-frame" id="store-frame" title="夜更かしビデオ 3D店舗" allow="fullscreen"></iframe>
+  <div class="store-foot">
+    <span><strong>【PR】</strong>店内の購入・視聴リンクはアフィリエイト広告です</span>
+    <span>Powered by <a href="https://affiliate.dmm.com/api/">FANZA Webサービス</a></span>
+  </div>
+</div>
 
 <!-- 記事詳細モーダル -->
 <div class="modal" id="article-modal" hidden>
@@ -725,6 +823,42 @@
   /* ---------- 初期表示 ---------- */
   render();
 })();
+</script>
+<script>
+  // 3D店舗の全画面表示（記事一覧・年齢確認などの既存処理とは独立）
+  (function () {
+    var overlay = document.getElementById("store-overlay");
+    var frame = document.getElementById("store-frame");
+    var openLink = document.getElementById("store-open");
+    var exitBtn = document.getElementById("store-exit");
+    var articleModal = document.getElementById("article-modal");
+    if (!overlay || !frame || !openLink || !exitBtn) return;
+    var lastFocus = null;
+
+    function verified() {
+      try { return sessionStorage.getItem("age_verified") === "true"; } catch (err) { return false; }
+    }
+    function openStore(e) {
+      e.preventDefault();
+      if (!verified()) return; // 年齢確認が済むまでは開かない
+      lastFocus = document.activeElement;
+      frame.src = openLink.getAttribute("href");
+      overlay.hidden = false;
+      document.documentElement.classList.add("store-open");
+      frame.focus();
+    }
+    function closeStore() {
+      overlay.hidden = true;
+      document.documentElement.classList.remove("store-open");
+      frame.src = "about:blank"; // 閉じたら3D描画と通信を止める
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+    openLink.addEventListener("click", openStore);
+    exitBtn.addEventListener("click", closeStore);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !overlay.hidden && (!articleModal || articleModal.hidden)) closeStore();
+    });
+  })();
 </script>
 </body>
 </html>

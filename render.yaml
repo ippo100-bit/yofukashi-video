@@ -1,0 +1,19 @@
+# Render（無料枠）用の設定。Render の「New → Blueprint」でこのリポジトリを選ぶと、この内容でWebサービスが作られる
+# DMM_API_ID は Render の画面（Environment）で入力する（ここには書かない）
+services:
+  - type: web
+    name: yofukashi-video-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: DMM_API_ID
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://ippo100-bit.github.io
+      - key: SERVE_STATIC
+        value: "false"
+      - key: PYTHON_VERSION
+        value: 3.12.7

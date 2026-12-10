@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>夜更かしビデオ 3D店舗</title>
+<script>
+  // 年齢確認はトップページと共通（sessionStorage の age_verified）。未確認ならトップページへ戻す
+  (function () {
+    var d = document.documentElement, ok = false, framed = false;
+    try { ok = sessionStorage.getItem("age_verified") === "true"; } catch (err) { ok = false; }
+    try { framed = window.top !== window.self; } catch (err) { framed = true; }
+    if (!framed) d.classList.add("standalone"); // 単独で開いたときは、この画面にもPR表記とクレジットを出す
+    if (!ok) {
+      d.classList.add("blocked");
+      var to = new URL("../", location.href).href;
+      try { (framed ? window.top : window).location.replace(to); } catch (err) { location.replace(to); }
+    }
+  })();
+</script>
+<base target="_top">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Oswald:wght@500;700&family=Yomogi&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- 単独で開いたとき用（トップページ内で開いたときは、トップページ側のPR表記・クレジットが見えている） -->
+<div id="prbar"><span><strong>【PR】</strong>本サイトはアフィリエイト広告を利用しています</span><span id="credit">Powered by <a href="https://affiliate.dmm.com/api/">FANZA Webサービス</a></span></div>
+
+<noscript><div class="noscript">3D店舗の表示にはJavaScriptが必要です。<a href="../">トップページに戻る</a></div></noscript>
+
+<canvas id="c" class="view"></canvas>
+<canvas id="pvc" class="view"></canvas>
+<div id="cross" class="hidden"></div>
+
+<header id="hud" class="hidden"><div class="brand glass"><b>夜更かしビデオ</b><span id="modeBadge">在庫</span><span id="nightBadge" class="hidden"></span><span id="crouchBadge" class="hidden">かがみ中</span></div>
+  <form id="shelfbar" class="glass" role="search" autocomplete="off">
+    <input id="sq" type="search" placeholder="キーワードで探す（例：VR）" aria-label="キーワードで探す">
+    <button type="submit">探す</button>
+    <button type="button" id="sPrev" aria-label="前の棚">◀ 前の棚</button>
+    <span id="sPage">1</span>
+    <button type="button" id="sNext" aria-label="次の棚">次の棚 ▶</button>
+  </form>
+</header>
+<div id="hint" class="glass"></div>
+<div id="joy" class="hidden"><i></i></div>
+<nav id="dock" class="hidden">
+  <button class="main glass" id="bClerk" aria-label="店員さんに聞く">🛎<span>店員</span></button>
+  <button class="glass" id="bList" aria-label="一覧表示">📋<span>一覧</span></button>
+  <button class="glass" id="bCrouch" aria-label="かがんで下の段を見る" aria-pressed="false">⤓<span>かがむ</span></button>
+  <button class="glass" id="bMap" aria-label="棚の一覧">🗺<span>棚</span></button>
+  <button class="glass" id="bExit" aria-label="入口に戻る">🚪<span>入口</span></button>
+</nav>
+
+<!-- 手に取ったときの表示（作品データはAPIの事実データだけ） -->
+<div id="pvui" class="hidden">
+  <div class="pvtop"><span class="pvhint glass">↔ ドラッグで回転</span><button id="pvX" class="round glass" aria-label="棚に戻す">✕</button></div>
+  <div class="pvbottom">
+    <button id="pvFlip" class="glass">🔄 裏返して作品データを見る</button>
+    <div class="pvp glass">
+      <div class="pvt" id="pvTitle"></div>
+      <figure class="pvjacket hidden" id="pvJacket"></figure>
+      <div class="pvmeta" id="pvMeta"></div>
+      <div class="pvs" id="pvSvcs"></div>
+      <div class="pvnote" id="pvNote"></div>
+      <div class="pva">
+        <button id="pvPop" class="act">📝<span>POP <b id="pvPopN">0</b></span></button>
+        <button id="pvGuide" class="act">📍<span>棚へ案内</span></button>
+        <button id="pvBack" class="act">↩︎<span>棚に戻す</span></button>
+      </div>
+      <div id="pvDrawer" class="hidden"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 店員 -->
+<div class="sheet hidden" id="chat"><div class="in">
+  <button class="x" data-close="chat" aria-label="閉じる">✕</button>
+  <h2>🛎 店員さんに聞く</h2>
+  <div class="meta" id="clerkMode">準備中…</div>
+  <div id="msgs"></div>
+  <div class="qs" id="qs"></div>
+  <form class="row" id="chatForm"><input type="text" id="chatIn" placeholder="例：VRで短めのやつ" autocomplete="off"><button class="btn p" type="submit">送信</button></form>
+</div></div>
+<!-- 棚の一覧 -->
+<div class="sheet hidden" id="map"><div class="in">
+  <button class="x" data-close="map" aria-label="閉じる">✕</button>
+  <h2>🗺 棚の一覧</h2>
+  <div class="meta">タップするとその棚まで歩いて行きます</div>
+  <div id="mapList" style="margin-top:10px"></div>
+</div></div>
+
+<!-- 在庫一覧 -->
+<div id="list" class="hidden">
+  <div class="lhead"><div class="ltitle"><b>📋 在庫一覧</b><span id="lCount"></span></div><button id="lClose" class="btn">🏪 店内に戻る</button></div>
+  <div class="lbar"><input type="text" id="lq" placeholder="この棚から探す（タイトル・出演者・ジャンル）" autocomplete="off"></div>
+  <div class="lchips" id="lchips"></div>
+  <div id="lgrid"></div>
+</div>
+
+<div id="noren" aria-hidden="true"><div class="rod"></div><div class="cloths"><span>夜</span><span>更</span><span>か</span><span>し</span><span class="w">ビデオ</span></div></div>
+<!-- 入口 -->
+<div id="start">
+  <div class="scard">
+    <div class="eyebrow">LATE NIGHT VIDEO STORE</div>
+    <h1>夜更かし<span>ビデオ</span></h1>
+    <div class="rule"></div>
+    <p class="lead">深夜もやってます。<br>気になるパッケージは手に取って、裏の作品データもどうぞ。</p>
+    <p class="nightmsg" id="nightMsg"></p>
+    <div class="stock busy" id="stock"><span class="dot"></span><span id="stockTxt">開店準備中…</span></div>
+    <p class="apinote hidden" id="apinote"></p>
+    <button id="enter">のれんをくぐる<span>→</span></button>
+    <div id="status"></div>
+    <details><summary>歩き方</summary>
+      <p>スマホ：左下を指でなぞると歩く。右側をなぞると見回す。パッケージはタップで手に取れます。</p>
+      <p>PC：WASDか矢印キーで歩く。ドラッグで見回す。クリックで手に取る。Cキーでかがむ。</p>
+      <p>下の段が見えにくいときは「かがむ」。迷ったら、レジの店員に聞いてみてください。棚まで連れてってくれます。</p>
+    </details>
+    <p class="legal">※店内は架空のレンタルビデオ店の演出です。料金表・「今月で返却」などの札も架空のもので、実際の購入・視聴はFANZAの作品ページで行います。<br>※作品データとパッケージ画像はFANZA Webサービスから取得し、加工せずに表示しています。画像の権利は各権利者に帰属します。</p>
+    <p class="scredit">Powered by <a href="https://affiliate.dmm.com/api/">FANZA Webサービス</a></p>
+  </div>
+</div>
+<div id="loading" class="hidden"><span>入荷中…</span><small>ちょっと待ってて</small></div>
+<div id="nohit" class="hidden" role="status"><div class="sign"><b id="nohitStamp">貸出中</b><p id="nohitText"></p></div></div>
+
+<!-- 設定（公開してよい値だけ。api_id などの秘密の値は server.py の .env にだけ書く） -->
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

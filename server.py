@@ -1,0 +1,251 @@
+"""
+夜更かしビデオ ― FANZA Webサービス（DMM API）中継サーバー（FastAPI）
+
+- GET /api/items?keyword=&offset=&hits=&sort=
+    DMM API（https://api.dmm.com/affiliate/v3/ItemList）へ中継し、表示に必要な事実データだけを返す。
+    api_id は .env の DMM_API_ID から読み、ブラウザには一切出さない。
+    過激・暴力・非同意・未成年を連想させる語を含む作品は、ここで除外する（NG_WORDS）。
+- GET /api/health  … 動作確認（api_id の中身は返さない）
+- 画像の中継（プロキシ）はしない。パッケージ画像はブラウザが公式の画像URLから直接読み込む。
+- ローカル確認用に、トップページ（index.html）と 3D店舗（store/）も配信する（.env や server.py は配信しない）。
+
+起動（ローカル）:  python server.py   →  http://localhost:8000
+起動（Render）  :  uvicorn server:app --host 0.0.0.0 --port $PORT
+"""
+
+import os
+import re
+import time
+import unicodedata
+from pathlib import Path
+
+import httpx
+import uvicorn
+from dotenv import load_dotenv
+from fastapi import FastAPI, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+# ---- DMM API（固定。任意のURLは中継しない＝オープンプロキシにならない） ----
+DMM_ENDPOINT = "https://api.dmm.com/affiliate/v3/ItemList"
+DMM_API_ID = os.getenv("DMM_API_ID", "").strip()
+# APIリクエスト専用のアフィリエイトID（末尾 990〜999）
+DMM_AFFILIATE_ID = "3939wars5457-990"
+FIXED_PARAMS = {"site": "FANZA", "service": "digital", "floor": "videoa", "output": "json"}
+SORTS = {"rank", "date", "review", "match", "price", "-price"}
+
+API_TIMEOUT = float(os.getenv("API_TIMEOUT", "15"))
+CACHE_TTL = int(os.getenv("CACHE_TTL", "600"))  # 同じ条件の取得結果を使い回す秒数（DMM APIへの負荷を減らす）
+DEFAULT_ORIGINS = "http://localhost:8000,http://127.0.0.1:8000,https://ippo100-bit.github.io"
+ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()]
+# ローカル確認用にトップページと3D店舗も配信するか（Render では false にして API だけにする）
+SERVE_STATIC = os.getenv("SERVE_STATIC", "true").strip().lower() in ("1", "true", "yes", "on")
+HOST = os.getenv("HOST", "127.0.0.1")
+PORT = int(os.getenv("PORT", "8000"))
+
+# ---- 除外ワード（タイトル・ジャンル・シリーズ名で判定。表記ゆれ対策に NFKC 正規化・小文字化してから照合） ----
+NG_WORDS = [
+    # 暴力・非同意
+    "レイプ", "れいぷ", "強姦", "輪姦", "凌辱", "陵辱", "強制", "無理やり", "無理矢理", "暴行", "暴力", "虐待", "拷問",
+    "監禁", "拘束", "拉致", "誘拐", "脅迫", "鬼畜", "辱め", "痴漢", "盗撮", "隠し撮り", "のぞき", "覗き",
+    "催眠", "洗脳", "睡眠", "昏睡", "泥酔", "酩酊", "媚薬", "クスリ", "夜這い", "寝込み", "犯され", "犯す",
+    "寝取", "ntr", "奴隷", "肉便器", "首絞め", "窒息", "スカトロ", "嘔吐", "近親", "相姦",
+    # 未成年を連想させるもの
+    "ロリ", "少女", "幼", "児童", "子供", "こども", "未成年", "女子校生", "女子高生", "女子高", "女子中", "中学", "小学",
+    "jk", "jc", "制服", "学生服", "スクール水着", "ランドセル", "園児", "ミニ系",
+]
+NG_WORDS += [w.strip() for w in os.getenv("NG_WORDS_EXTRA", "").split(",") if w.strip()]
+NG_WORDS = [unicodedata.normalize("NFKC", w).lower() for w in NG_WORDS]
+# 伏せ字（例：レ●プ、痴●、強●）
+MASK = r"[●○◯〇×✕✖*＊・?]"
+NG_PATTERNS = [re.compile(p) for p in (
+    rf"レ{MASK}+プ", rf"痴{MASK}", rf"凌{MASK}", rf"陵{MASK}", rf"強{MASK}", rf"犯{MASK}", rf"催{MASK}", rf"盗{MASK}",
+    rf"監{MASK}", rf"輪{MASK}", rf"{MASK}姦",
+)]
+
+
+def normalize(text: str) -> str:
+    return unicodedata.normalize("NFKC", str(text or "")).lower()
+
+
+# 「美少女」はFANZAで成人の出演者に広く使われる表記のため、これ単体では除外しない（除外したい場合は NG_WORDS_EXTRA に追加）
+ALLOW_PHRASES = [normalize(w) for w in os.getenv("NG_ALLOW", "美少女").split(",") if w.strip()]
+
+
+def is_ng(text: str) -> bool:
+    t = normalize(text)
+    for a in ALLOW_PHRASES:
+        t = t.replace(a, "")
+    return any(w in t for w in NG_WORDS) or any(p.search(t) for p in NG_PATTERNS)
+
+
+def error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
+
+
+def names(info: dict, key: str) -> list:
+    out = []
+    for x in info.get(key) or []:
+        if isinstance(x, dict) and x.get("name") and x["name"] not in [o["name"] for o in out]:
+            out.append({"name": str(x["name"])})
+    return out
+
+
+def https_or_empty(url) -> str:
+    return url if isinstance(url, str) and url.startswith("https://") else ""
+
+
+def slim(item: dict):
+    """表示に使う事実データだけを残す（説明文・レビュー・サンプル画像/動画・価格は返さない）"""
+    if not isinstance(item, dict) or not item.get("title"):
+        return None
+    info = item.get("iteminfo") or {}
+    img = item.get("imageURL") or {}
+    return {
+        "content_id": str(item.get("content_id") or ""),
+        "product_id": str(item.get("product_id") or ""),
+        "maker_product": str(item.get("maker_product") or ""),
+        "title": str(item["title"]),
+        "volume": str(item.get("volume") or ""),
+        "date": str(item.get("date") or ""),
+        "affiliateURL": https_or_empty(item.get("affiliateURL")),
+        "imageURL": {k: https_or_empty(img.get(k)) for k in ("list", "small", "large") if https_or_empty(img.get(k))},
+        "iteminfo": {k: names(info, k) for k in ("genre", "series", "maker", "actress", "director", "label")},
+    }
+
+
+def blocked(item: dict) -> bool:
+    info = item["iteminfo"]
+    parts = [item["title"]] + [g["name"] for g in info["genre"]] + [s["name"] for s in info["series"]]
+    return any(is_ng(p) for p in parts)
+
+
+app = FastAPI(title="夜更かしビデオ API中継", docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,   # 既定：ローカル と https://ippo100-bit.github.io
+    allow_methods=["GET"],
+    allow_headers=["Accept"],
+    max_age=600,
+)
+
+
+@app.exception_handler(RequestValidationError)
+async def on_validation_error(request: Request, exc: RequestValidationError):
+    return error(400, "bad_request", "パラメータの形式が正しくありません（hits は1〜100、offset は1〜50000）")
+
+
+_cache: dict = {}
+
+
+@app.get("/api/items")
+async def items(
+    keyword: str = Query("", max_length=60),
+    offset: int = Query(1, ge=1, le=50000),
+    hits: int = Query(100, ge=1, le=100),
+    sort: str = Query("rank"),
+):
+    if not DMM_API_ID:
+        return error(503, "not_configured", "サーバーの .env に DMM_API_ID が設定されていません")
+    if sort not in SORTS:
+        return error(400, "bad_request", "sort の値が正しくありません")
+    keyword = keyword.strip()
+    if keyword and is_ng(keyword):  # 除外ワードでの検索には何も返さない
+        return {"result": {"status": 200, "result_count": 0, "total_count": 0, "first_position": offset, "items": [], "filtered": 0}}
+
+    key = (keyword, offset, hits, sort)
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < CACHE_TTL:
+        return hit[1]
+
+    params = {"api_id": DMM_API_ID, "affiliate_id": DMM_AFFILIATE_ID, **FIXED_PARAMS, "hits": hits, "offset": offset, "sort": sort}
+    if keyword:
+        params["keyword"] = keyword
+    try:
+        async with httpx.AsyncClient(timeout=API_TIMEOUT) as client:
+            r = await client.get(DMM_ENDPOINT, params=params)
+    except httpx.TimeoutException:
+        return error(504, "upstream_timeout", "DMM API の応答がタイムアウトしました")
+    except httpx.HTTPError:
+        # 例外メッセージには api_id 入りのURLが含まれることがあるので、そのまま返さない
+        return error(502, "upstream_unreachable", "DMM API に接続できませんでした")
+    try:
+        data = r.json()
+    except ValueError:
+        return error(502, "upstream_bad_response", f"DMM API の応答を読めませんでした（HTTP {r.status_code}）")
+    result = data.get("result") if isinstance(data, dict) else None
+    if r.status_code != 200 or not isinstance(result, dict) or str(result.get("status", "200")) != "200":
+        msg = result.get("message") if isinstance(result, dict) else None
+        msg = str(msg)[:200].replace(DMM_API_ID, "***") if msg else ""
+        return error(502, "upstream_error", f"DMM API がエラーを返しました（HTTP {r.status_code}）{(' ' + msg) if msg else ''}")
+
+    raw = result.get("items") or []
+    slimmed = [x for x in (slim(i) for i in raw) if x]
+    kept = [x for x in slimmed if not blocked(x)]
+    body = {"result": {
+        "status": 200,
+        "result_count": len(kept),
+        "total_count": int(result.get("total_count") or 0),
+        "first_position": int(result.get("first_position") or offset),
+        "items": kept,
+        "filtered": len(slimmed) - len(kept),
+    }}
+    _cache[key] = (time.time(), body)
+    if len(_cache) > 300:  # 古いものから捨てる
+        for k in sorted(_cache, key=lambda k: _cache[k][0])[:100]:
+            _cache.pop(k, None)
+    return body
+
+
+@app.get("/api/health")
+async def health():
+    return {"ok": True, "configured": bool(DMM_API_ID), "affiliate_id": DMM_AFFILIATE_ID}
+
+
+# ---- ローカル確認用の静的配信（決めたファイルだけ。.env / server.py などは配信しない） ----
+ROOT_FILES = {"index.html"}
+STORE_FILES = {"index.html", "style.css", "app.js", "config.js"}
+
+
+def not_found():
+    return error(404, "not_found", "見つかりません")
+
+
+@app.get("/")
+async def root():
+    return FileResponse(BASE_DIR / "index.html") if SERVE_STATIC else not_found()
+
+
+@app.get("/store")
+async def store_redirect():
+    return RedirectResponse("/store/") if SERVE_STATIC else not_found()
+
+
+@app.get("/store/")
+async def store_index():
+    return FileResponse(BASE_DIR / "store" / "index.html") if SERVE_STATIC else not_found()
+
+
+@app.get("/store/{name}")
+async def store_file(name: str):
+    if not SERVE_STATIC or name not in STORE_FILES:
+        return not_found()
+    return FileResponse(BASE_DIR / "store" / name)
+
+
+@app.get("/{name}")
+async def root_file(name: str):
+    if not SERVE_STATIC or name not in ROOT_FILES:
+        return not_found()
+    return FileResponse(BASE_DIR / name)
+
+
+if __name__ == "__main__":
+    if not DMM_API_ID:
+        print("※ .env に DMM_API_ID がありません。3D店舗は「見本の棚」で表示されます。")
+    print(f"夜更かしビデオ: http://{'localhost' if HOST in ('127.0.0.1', '0.0.0.0') else HOST}:{PORT}")
+    uvicorn.run(app, host=HOST, port=PORT)

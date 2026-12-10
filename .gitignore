@@ -1,0 +1,10 @@
+# 秘密の値（DMM_API_ID など）。絶対に GitHub に上げない
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

@@ -1,16 +1,68 @@
-# 夜更かしビデオ
+# 夜更かしビデオ（yofukashi-video）
 
-契約中のサブスクを、深夜のレンタルビデオ店として3Dで歩いて選べるWebアプリです（three.js / 単一HTML）。
+映像作品選びの解説記事と、深夜のレンタルビデオ店を歩くように作品を探せる **3D店舗（β）** のサイトです。
+作品データとパッケージ画像は [FANZA Webサービス](https://affiliate.dmm.com/api/) から取得しています。
 
 **公開ページ:** https://ippo100-bit.github.io/yofukashi-video/
 
-## 在庫データ
-- 自動入荷（キー不要）: iTunes（Apple）のジャンル別ランキングと AniList の公開データを、開くたびに取得します。
-- TMDB 実データ（任意）: TMDB の API キーを入れると、日本の配信状況（JustWatch 提供）付きで入荷します。キーは各ブラウザの中にだけ保存され、このリポジトリには含まれません。
-- 自動入荷モードの「配信サービス」表示はサンプルで、実際の配信状況とは異なります。
+## フォルダ構成
+
+```
+index.html          トップページ（年齢確認・PR表記・3D店舗の入口・記事6本・運営者情報・クレジット）
+store/              3D店舗（three.js）。トップページの「3D店舗に入る」で全画面に重ねて開く
+  index.html
+  style.css
+  app.js
+  config.js         公開してよい設定だけ（API中継サーバーのURLなど）。api_id は書かない
+server.py           API中継サーバー（FastAPI）。DMM API へは必ずここを通す
+requirements.txt
+render.yaml         Render（無料枠）にデプロイするための設定
+.env.example        .env のひな形（.env は GitHub に上げない）
+```
+
+## ローカルで動かす
+
+```bash
+cd yofukashi-video
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env          # .env を開いて DMM_API_ID= の後ろに API ID を書く
+python server.py              # → http://localhost:8000
+```
+
+`.env` に `DMM_API_ID` が無いときや API に接続できないときは、3D店舗に架空の「見本ケース」が並びます。
+
+## Render にデプロイする（API中継サーバー）
+
+1. Render で **New → Blueprint** を選び、このリポジトリを指定する（`render.yaml` が読み込まれる）
+2. `DMM_API_ID` の入力欄に API ID を入れる（Render の画面にだけ入力する）
+3. デプロイが終わったら、表示されたURL（例：`https://yofukashi-video-api.onrender.com`）を
+   `store/config.js` の `RENDER_API_ORIGIN` に書いて push する
+
+- Render の無料枠はしばらくアクセスがないと止まり、次のアクセスで起動するまで数十秒かかります。
+  その間、3D店舗はまず「見本の棚」を表示し、作品データが届きしだい実際の作品棚に切り替わります。
+- Render 上では `SERVE_STATIC=false`（API だけを返す）になっています。ページ本体は GitHub Pages から配信します。
+- CORS は `https://ippo100-bit.github.io` からのアクセスを許可しています（`ALLOWED_ORIGINS`）。
+
+## FANZA Webサービスの利用について
+
+- `api_id` は `.env`（Render では Environment）にだけ置き、HTML・JavaScript には含めません。
+- APIリクエストのアフィリエイトIDは `3939wars5457-990`（API用の末尾990）です。
+- 取得条件は `site=FANZA` / `service=digital` / `floor=videoa` です。
+- 過激・暴力・非同意・未成年を連想させる語を含む作品は、`server.py` で除外しています（`NG_WORDS`。`.env` の `NG_WORDS_EXTRA` で追加可）。
+- パッケージ画像は加工しません（切り抜き・フィルタ・文字の重ね描きなし）。
+  - 3D空間のケース：公式の画像URLを直接読み込みます。CORS の制限で読めないときは、タイトル・ジャンル入りのレトロなビデオケースで表示します。
+  - 手に取ったときのパネル：`<img>` で公式の画像をそのまま表示します。枠の比率は画像の縦横比に合わせます。
+  - 画像の中継（プロキシ）はしません。
+- 表示する作品情報は API の事実データ（タイトル・出演者・監督・メーカー・レーベル・シリーズ・ジャンル・収録時間・発売日・品番）だけです。説明文やレビューは表示しません。
+- 購入・視聴ボタンは API の `affiliateURL` を使い、`target="_blank" rel="noopener noreferrer sponsored"` を付けています。
+- 3D店舗を開いている間も、画面の上に【PR】表記、下にクレジットを表示しています。
 
 ## 画像について
-ジャケット画像はこのリポジトリには含まれていません。表示するときに各サービスの画像サーバーから読み込みます。著作権は各権利者に帰属します。
 
-## 写真のクレジット
-入口の外の景色: "Shibuya Crossing Tokyo At Night" 撮影 Micael Widell（[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Shibuya_Crossing_Tokyo_At_Night_(150285427).jpeg)）、[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。表示時に明るさを少し暗くしています。画像はこのリポジトリには含まれず、表示するときに Wikimedia から読み込みます。
+パッケージ画像はこのリポジトリには含まれていません。表示するときに FANZA の画像サーバーから読み込みます。著作権は各権利者に帰属します。
+
+## 以前の3D版
+
+以前の3D版（サブスク連携版）は `backup/3d-original` ブランチに残しています。
