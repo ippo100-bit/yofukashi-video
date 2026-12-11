@@ -1476,6 +1476,16 @@ function parseMinutes(v){
   const n=parseInt(s,10);return Number.isFinite(n)&&n>0&&n<1000?n:0;
 }
 const httpsUrl=u=>typeof u==='string'&&/^https:\/\//i.test(u)?u:null;
+// サンプル動画：DMM公式プレイヤーのURLだけを受け付ける（https で、ホストが dmm.co.jp / dmm.com かそのサブドメイン）
+const MOVIE_HOSTS=['dmm.co.jp','dmm.com'];
+function safeMovie(m){
+  if(!m||typeof m!=='object'||typeof m.url!=='string')return null;
+  let u;try{u=new URL(m.url);}catch{return null;}
+  const host=u.hostname.toLowerCase();
+  if(u.protocol!=='https:'||u.username||u.password||(u.port&&u.port!=='443')||!MOVIE_HOSTS.some(d=>host===d||host.endsWith('.'+d)))return null;
+  const w=Number(m.width),h=Number(m.height),ok=Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>0;
+  return {url:u.href,width:ok?w:16,height:ok?h:9}; // サイズが分からなければ 16:9
+}
 // レスポンスの1件 → 店の在庫アイテム（事実データだけを持つ。説明文・レビューは扱わない）
 function apiItem(r,rank){
   if(!r||!r.title)return null;
@@ -1488,7 +1498,8 @@ function apiItem(r,rank){
     pid:String(r.maker_product||r.product_id||r.content_id||''),rank,
     poster:httpsUrl(img.large)||httpsUrl(img.list)||httpsUrl(img.small),      // 手に取ったとき・壁ポスター用（大）
     posterSmall:httpsUrl(img.list)||httpsUrl(img.small)||httpsUrl(img.large), // 棚・一覧用（小）
-    link:httpsUrl(r.affiliateURL),linkName:API.SOURCE_NAME||'FANZA'};
+    link:httpsUrl(r.affiliateURL),linkName:API.SOURCE_NAME||'FANZA',
+    movie:safeMovie(r.sample_movie)}; // DMM公式のサンプル動画プレイヤー（中継しない）
 }
 // 棚1ページ分（HITS×PAGES件）を取得する。サーバーが返す next_offset（除外で補充した分を読み進めた位置）から続きを読むので、ページ同士で作品が重ならない
 // 各ページの開始位置はキーワードごとに覚えておき、「前の棚」「次の棚」で使う
@@ -1662,6 +1673,7 @@ $('enter').onclick=async()=>{
   }finally{$('enter').disabled=false;}
 };
 $('bExit').onclick=()=>{
+  stopSampleMovie();
   S.phase='start';guide=null;closeList();
   ['hud','dock','cross'].forEach(id=>$(id).classList.add('hidden'));
   const s=$('start');s.classList.remove('hidden');requestAnimationFrame(()=>s.classList.remove('fade'));
@@ -1912,6 +1924,7 @@ function pvMaterials(item){
 }
 function disposePvMats(mats){const seen=new Set();for(const m of mats){if(seen.has(m))continue;seen.add(m);if(m.map&&m.map!==pvEdge&&m.map!==pvTop)m.map.dispose();m.dispose();}}
 function openPreview(item,shelfMesh){
+  stopSampleMovie();
   if(pv)return;
   closeList();
   guide=null;closeSheet('chat');closeSheet('map');
@@ -1938,12 +1951,14 @@ function openPreview(item,shelfMesh){
   }
 }
 function closePreview(){
+  stopSampleMovie(); // 「棚に戻す」「×」「ESC」「棚へ案内」のどれで閉じても、先に動画を止める
   if(!pv||pv.phase==='out')return;
   pv.phase='out';pv.t=0;
   pv.outFrom={p:pv.mesh.position.clone(),q:pv.mesh.quaternion.clone()};
   $('pvui').classList.add('hidden');canvas.classList.remove('dim');document.body.classList.remove('pvopen');mainDirty=true;
 }
 function finishPreview(){
+  stopSampleMovie();
   pvScene.remove(pv.mesh);disposePvMats(pv.mesh.material);if(pv.mesh.geometry!==CASE_GEO)pv.mesh.geometry.dispose();
   if(pv.shelfMesh)pv.shelfMesh.visible=true;
   pv=null;pvCanvas.classList.remove('on');pvRenderer.render(pvScene,camera);
@@ -2010,10 +2025,51 @@ function fillPanel(){
   if(it.link)svcs=`<a class="golink" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer sponsored">FANZAで作品を見る<small>【PR】FANZAの作品ページが新しいタブで開きます ↗</small></a>`;
   else svcs=`<span class="nolink">${it.src==='sample'?'見本ケース（架空）のため、リンクはありません':'この作品はリンクなし'}</span>`;
   $('pvSvcs').innerHTML=svcs;
+  renderSampleMovie(it);
   $('pvPopN').textContent=popsFor(it).length;
   pv.showBack=undefined;
   if(!$('pvDrawer').classList.contains('hidden'))renderPopDrawer();
 }
+// ---- サンプル動画（DMM公式プレイヤーを iframe で表示。動画は中継しない） ----
+function renderSampleMovie(it){
+  stopSampleMovie();
+  const box=$('pvMovie');box.innerHTML='';
+  box.classList.toggle('hidden',!it.movie); // 動画がある作品だけボタンを出す（見本の棚・動画なしの作品は出さない）
+  if(!it.movie)return;
+  const {url,width,height}=it.movie;
+  box.innerHTML=`<button type="button" class="smbtn" id="smToggle" aria-expanded="false" aria-controls="smBox">▶ サンプル動画を見る</button>
+    <div class="smbox hidden" id="smBox">
+      <div class="smframe" id="smFrame" style="aspect-ratio:${width} / ${height}"></div>
+      <a class="smtab" href="${esc(url)}" target="_blank" rel="noopener noreferrer sponsored">別タブでサンプル動画を再生する ↗</a>
+      <p class="smnote">再生されない場合は、上のリンクから別タブでご覧ください（DMM公式プレイヤー）。</p>
+    </div>`;
+  $('smToggle').onclick=()=>{if($('smFrame').querySelector('iframe'))stopSampleMovie();else openSampleMovie(it);};
+}
+function openSampleMovie(it){
+  const box=$('smBox'),frame=$('smFrame');
+  if(!box||!frame||!it.movie||!pv||pv.item!==it)return;
+  stopSampleMovie();
+  const f=document.createElement('iframe');
+  f.title=`${it.title}：サンプル動画（DMM公式プレイヤー）`;
+  f.allow='autoplay; fullscreen; encrypted-media; picture-in-picture';
+  f.allowFullscreen=true;
+  f.referrerPolicy='strict-origin-when-cross-origin';
+  // プレイヤーがこのページを書き換えたり移動させたりできないように制限（新しいタブを開くのは可）
+  f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-storage-access-by-user-activation');
+  f.src=it.movie.url;
+  frame.appendChild(f);
+  box.classList.remove('hidden');
+  const t=$('smToggle');t.textContent='■ サンプル動画を閉じる';t.setAttribute('aria-expanded','true');
+  box.scrollIntoView({block:'nearest'});
+}
+// 音声が裏で鳴り続けないよう、iframe の src を about:blank にしてから DOM から取り除く
+function stopSampleMovie(){
+  document.querySelectorAll('#pvMovie iframe').forEach(f=>{try{f.src='about:blank';}catch{}f.remove();});
+  const box=$('smBox');if(box)box.classList.add('hidden');
+  const t=$('smToggle');if(t){t.textContent='▶ サンプル動画を見る';t.setAttribute('aria-expanded','false');}
+}
+window.yvStopSampleMovie=stopSampleMovie; // トップページの「店を出る」から呼ぶ
+addEventListener('pagehide',stopSampleMovie);
 let popColor='yellow';
 function popHTML(p,i){const st=popStyle(p.color);return `<div class="popc" style="--pp:${st.paper};--pf:${st.frame};--r:${(i%2?1:-1)*(0.8+(i%3)*0.4)}deg"><div class="hd">${p.staff?'★店長イチオシ!!':'★おすすめ!!'}</div>${esc(p.text)}<small>by ${esc(p.name||'お客さん')}</small></div>`;}
 function renderPopDrawer(){

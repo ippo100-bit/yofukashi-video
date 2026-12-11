@@ -7,6 +7,8 @@
     非同意・違法行為・極端な暴力・未成年を連想させる語を含む作品は、ここで除外する（NG_WORDS）。
     除外で hits 件に足りなくなったら、続きの offset を追加で取得して補充する（1回あたり最大 UPSTREAM_MAX_REQUESTS 回）。
     次に読むべき位置を next_offset で返す（結果の終わりなら null）。
+    各作品には、DMM公式のサンプル動画プレイヤーURL（sampleMovieURL の最大サイズ）を sample_movie として付ける。
+    動画は中継しない（DMM API が返した公式プレイヤーのURLをそのまま渡し、ブラウザが直接読み込む）。
 - GET /api/health  … 動作確認（api_id の中身は返さない）
 - GET /api/image-proxy?url=…  … 3D表示用のパッケージ画像の透過中継（CORS対策）
     受け付けるのは https://pics.dmm.co.jp/ と https://p.dmm.co.jp/ の画像だけ（SSRF・オープンプロキシ対策）。
@@ -121,8 +123,50 @@ def https_or_empty(url) -> str:
     return url if isinstance(url, str) and url.startswith("https://") else ""
 
 
+SIZE_KEY = re.compile(r"^size_(\d{2,4})_(\d{2,4})$")
+VIDEO_HOSTS = ("dmm.co.jp", "dmm.com")
+
+
+def dmm_video_url_ok(url) -> bool:
+    """https で、ホストが dmm.co.jp / dmm.com（サブドメイン含む）のURLだけを許可する（javascript: や外部ドメインは不可）"""
+    if not isinstance(url, str) or len(url) > 2048 or not url.startswith("https://"):
+        return False
+    if any(c.isspace() or ord(c) < 0x20 for c in url) or "\\" in url:
+        return False
+    try:
+        u = urlsplit(url)
+        port = u.port
+    except ValueError:
+        return False
+    host = (u.hostname or "").lower()
+    return (u.scheme == "https" and u.username is None and u.password is None and port in (None, 443)
+            and any(host == h or host.endswith("." + h) for h in VIDEO_HOSTS))
+
+
+def sample_movie(item: dict):
+    """sampleMovieURL から、いちばん大きいサイズの公式プレイヤーURLと幅・高さを取り出す（無ければ None）"""
+    sm = item.get("sampleMovieURL")
+    if not isinstance(sm, dict):
+        return None
+    sized, unsized = [], []
+    for key, url in sm.items():
+        if not dmm_video_url_ok(url):
+            continue
+        m = SIZE_KEY.match(str(key))
+        if m:
+            sized.append((int(m.group(1)), int(m.group(2)), url))
+        else:
+            unsized.append(url)
+    if sized:
+        w, h, url = max(sized, key=lambda s: (s[0] * s[1], s[0]))
+        return {"url": url, "width": w, "height": h}
+    if unsized:  # キー名からサイズが分からないときは 16:9
+        return {"url": unsized[0], "width": 640, "height": 360}
+    return None
+
+
 def slim(item: dict):
-    """表示に使う事実データだけを残す（説明文・レビュー・サンプル画像/動画・価格は返さない）"""
+    """表示に使う事実データと、公式サンプル動画のプレイヤーURLだけを残す（説明文・レビュー・サンプル画像・価格は返さない）"""
     if not isinstance(item, dict) or not item.get("title"):
         return None
     info = item.get("iteminfo") or {}
@@ -137,6 +181,7 @@ def slim(item: dict):
         "affiliateURL": https_or_empty(item.get("affiliateURL")),
         "imageURL": {k: https_or_empty(img.get(k)) for k in ("list", "small", "large") if https_or_empty(img.get(k))},
         "iteminfo": {k: names(info, k) for k in ("genre", "series", "maker", "actress", "director", "label")},
+        "sample_movie": sample_movie(item),   # 公式プレイヤーURL（中継しない）。無ければ null
     }
 
 

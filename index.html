@@ -848,9 +848,11 @@
       frame.focus();
     }
     function closeStore() {
+      // サンプル動画の再生中なら先に止める（プレイヤーの iframe を空にして取り除く）
+      try { if (frame.contentWindow && frame.contentWindow.yvStopSampleMovie) frame.contentWindow.yvStopSampleMovie(); } catch (err) {}
       overlay.hidden = true;
       document.documentElement.classList.remove("store-open");
-      frame.src = "about:blank"; // 閉じたら3D描画と通信を止める
+      frame.src = "about:blank"; // 閉じたら3D描画・動画・通信をすべて止める
       if (lastFocus && lastFocus.focus) lastFocus.focus();
     }
     openLink.addEventListener("click", openStore);
