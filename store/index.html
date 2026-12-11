@@ -43,6 +43,23 @@
     <span id="sPage">1</span>
     <button type="button" id="sNext" aria-label="次の棚">次の棚 ▶</button>
   </form>
+  <!-- コーナー案内：並び替えとフロアの切り替え -->
+  <nav id="cornerbar" class="glass" aria-label="コーナー案内">
+    <span class="cb-sign">コーナー案内</span>
+    <select id="cbSort" aria-label="並び替え">
+      <option value="rank">人気ランキング</option>
+      <option value="new">最新版・新着</option>
+      <option value="month">今月の新作TOP</option>
+      <option value="review">高評価順</option>
+      <option value="cheap">安い順</option>
+    </select>
+    <div class="cb-floors" role="group" aria-label="フロア">
+      <button type="button" data-floor="" aria-pressed="true">すべて</button>
+      <button type="button" data-floor="videoa" aria-pressed="false">ビデオ</button>
+      <button type="button" data-floor="videoc" aria-pressed="false">素人</button>
+      <button type="button" data-floor="anime" aria-pressed="false">アニメ</button>
+    </div>
+  </nav>
 </header>
 <div id="hint" class="glass"></div>
 <div id="joy" class="hidden"><i></i></div>

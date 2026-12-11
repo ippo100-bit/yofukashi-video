@@ -408,3 +408,21 @@ html.standalone #list{top:var(--sb)}
 .smframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 .smtab{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:var(--red)}
 .smnote{margin:4px 0 0;font-size:11.5px;color:#7d6a4c}
+/* コーナー案内（検索バーの下）：並び替えとフロア */
+#hud{flex-wrap:wrap}
+#cornerbar{pointer-events:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;order:3;flex-basis:100%;max-width:max-content;margin:6px 96px 0 auto;padding:6px 8px;border-radius:3px;background:#1c120b;border:2px solid #5b3b22;box-shadow:inset 0 0 0 2px #120a05,0 4px 0 #0c0603}
+#cornerbar .cb-sign{font:400 12px "Dela Gothic One",sans-serif;color:#ffd77a;letter-spacing:.08em;padding:0 4px;white-space:nowrap}
+#cornerbar select{height:40px;padding:0 8px;border-radius:2px;border:1px solid #1a0f08;background:var(--paper);color:var(--ink);font:700 14px "Zen Kaku Gothic New",sans-serif}
+#cornerbar .cb-floors{display:flex;gap:4px}
+#cornerbar .cb-floors button{height:40px;min-width:52px;padding:0 10px;border-radius:2px;border:1px solid #1a0f08;background:var(--wood3);color:var(--txt);font:700 13px "Zen Kaku Gothic New",sans-serif;box-shadow:0 2px 0 #1a0f08;cursor:pointer}
+#cornerbar .cb-floors button[aria-pressed="true"]{background:var(--yellow);color:#2a1c0c}
+#cornerbar select:disabled,#cornerbar button:disabled{opacity:.45;cursor:not-allowed}
+@media (max-width:700px){
+  /* スマホ：並び替えとフロアを1行に収めて、画面をふさぎすぎない */
+  #cornerbar{margin:6px 0 0;max-width:none;width:100%;flex-wrap:nowrap;padding:5px 6px}
+  #cornerbar .cb-sign{display:none}
+  #cornerbar select{flex:1 1 auto;min-width:0;width:0;font-size:13px;padding:0 4px}
+  #cornerbar .cb-floors{flex:0 0 auto}
+  #cornerbar .cb-floors button{min-width:48px;padding:0 6px;font-size:12.5px}
+}
+.lrank{font-size:10px;font-weight:900;padding:2px 6px;border-radius:3px;background:#f6c945;color:#3a2a00}

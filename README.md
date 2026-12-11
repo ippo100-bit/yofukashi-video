@@ -49,7 +49,11 @@ python server.py              # → http://localhost:8000
 
 - `api_id` は `.env`（Render では Environment）にだけ置き、HTML・JavaScript には含めません。
 - APIリクエストのアフィリエイトIDは `3939wars5457-990`（API用の末尾990）です。
-- 取得条件は `site=FANZA` / `service=digital` / `floor=videoa` です。
+- 取得条件は `site=FANZA` / `service=digital` で、店内の「コーナー案内」から並び順とフロアを切り替えられます。
+  - 並び替え：人気ランキング（`sort=rank`）/ 最新版・新着（`date`）/ 今月の新作TOP（`rank`＋直近30日の `gte_date`）/ 高評価順（`review`）/ 安い順（`-price`）
+  - フロア：すべて（floor なし＝動画全体）/ ビデオ（`videoa`）/ 素人（`videoc`）/ アニメ（`anime`）
+  - 許可していない値は安全な既定値（`rank`・期間なし・すべて）に直します。人気ランキングと今月の新作TOPでは、
+    棚板（ケースの下）に「人気 No.N」の札を出します（番号は DMM API の人気順での位置。除外した作品の番号は飛びます）。
 - 非同意・現実では違法な行為（痴漢・盗撮・拉致監禁など）・極端な暴力・未成年を連想させる語を含む作品は、`server.py` で除外しています
   （`NG_WORDS`。制服・コスプレなど成人同士の一般的なシチュエーションは除外しません。`.env` の `NG_WORDS_EXTRA` で追加可）。
 - 除外で1回分（`hits` 件）に足りなくなったときは、続きを DMM API から追加で取得して補充します（1回あたり最大 `UPSTREAM_MAX_REQUESTS` 回、既定4回）。

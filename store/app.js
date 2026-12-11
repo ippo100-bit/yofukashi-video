@@ -48,7 +48,7 @@ const store=(()=>{const mem={};return{
 const S = {
   phase:'start',
   mode:store.get('rva_mode',(window.APP_CONFIG&&window.APP_CONFIG.DEFAULT_MODE)||'auto'),
-  items:[], faces:[], catalog:[], source:'offline', loadPromise:null, modal:false, query:'', page:0, apiTotal:null, apiPageSize:0, pageStarts:new Map(),
+  items:[], faces:[], catalog:[], source:'offline', loadPromise:null, modal:false, query:'', page:0, apiTotal:null, apiPageSize:0, pageStarts:new Map(), mode:{id:'rank',floor:''},
 };
 // --- POP storage ---
 const POP_STYLES = {
@@ -401,7 +401,7 @@ function resize(){
 }
 let mainDirty=true;
 const DEBUG=/[?&]debug/.test(location.search)?(window.__yv={n:0,tp:(x,z,yaw,pitch=-0.1)=>{P.x=x;P.z=z;P.yaw=yaw;P.pitch=pitch;},stats:()=>({atlases:atlases.map(a=>a.kind+':'+a.n),onShelf:S.onShelf,items:S.items.length,queue:paintQueue.length,slots:slotQueue.size}),
-  state:()=>S,tex:()=>texStat,pv:()=>pv,cam:()=>camera,pvr:()=>pvRenderer,pvs:()=>pvScene,
+  state:()=>S,tex:()=>texStat,pv:()=>pv,cam:()=>camera,plates:()=>popMeshes.filter(m=>m.userData.kind==='plate').map(m=>({t:m.userData.label,key:m.userData.item.key,rankNo:m.userData.item.rankNo,y:m.position.y,h:m.geometry.parameters.height,shelfY:m.userData.shelfY})),pvr:()=>pvRenderer,pvs:()=>pvScene,
   slotPx:(key,kind)=>{const it=S.items.find(i=>i.key===key);const sl=it&&(kind==='face'?it._fslot:it._slot);if(!sl)return null;const {x,y}=sl.a.pos(sl.idx);return [...sl.a.x.getImageData((x+sl.a.w/2)|0,(y+sl.a.h/2)|0,1,1).data];},pick:k=>{const it=S.items.find(i=>i.key===k);if(it)openPreview(it,null);}}):null; // ?debug のときだけ（動作確認用）
 
 function mkCanvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw&&draw(c.getContext('2d'),w,h);return c;}
@@ -1253,7 +1253,9 @@ function popCardMesh(pop,w=0.22,seed=0){
 }
 // 棚プレート：面陳列ケースの真下、棚板の前面に付ける細い札（ケース＝パッケージ画像には重ならない高さ）
 function isNewRelease(it){if(!it.date)return false;const t=Date.parse(it.date);return Number.isFinite(t)&&Date.now()-t<=30*864e5&&t<=Date.now()+864e5;}
+const RANK_COLORS=[['#f6c945','#3a2a00'],['#d9dde3','#22262c'],['#e0a36b','#3a1f08']]; // 1〜3位：金・銀・銅
 function plateLabel(it){
+  if(it.rankNo)return {t:`人気 No.${it.rankNo}`,c:RANK_COLORS[it.rankNo-1]||['#ff6b5a','#2a0805']};
   if(popsFor(it).length)return {t:'★おすすめPOPあり',c:['#f2df4a','#2a1c0c']};
   if(it.leaving)return {t:'今月で返却',c:['#ff9bb3','#3a0f1a']};
   const g=(it.genres||[]).join(' ');
@@ -1273,7 +1275,8 @@ function addShelfPops(face){
     const lb=plateLabel(it);if(!lb)continue;
     const card=plateMesh(lb);
     card.position.set(x,y-0.037,SHELF_D+0.018);
-    card.userData.item=it;card.userData.mesh=m;face.group.add(card);popMeshes.push(card);
+    card.userData.item=it;card.userData.mesh=m;card.userData.kind='plate';card.userData.label=lb.t;card.userData.shelfY=y;
+    face.group.add(card);popMeshes.push(card);
   }
 }
 let table=null;
@@ -1437,7 +1440,7 @@ function countKinds(list){return {total:list.length};}
 // ---- FANZA Webサービス（server.py が中継）。設定は config.js（公開してよい値だけ）/ .env（api_id など秘密の値）----
 // config.js が無い場合はモック（架空データ）で動く
 const APP_CONFIG=window.APP_CONFIG||null;
-const API={LABEL:'FANZA',SOURCE_NAME:'FANZA',PROXY_ENDPOINT:'/api/items',IMAGE_PROXY_ENDPOINT:'',KEYWORDS:[''],HITS:100,PAGES:3,OFFSET_START:1,SORT:'rank',TIMEOUT_MS:75000,RETRIES:3,
+const API={LABEL:'FANZA',SOURCE_NAME:'FANZA',PROXY_ENDPOINT:'/api/items',IMAGE_PROXY_ENDPOINT:'',KEYWORDS:[''],HITS:100,PAGES:3,OFFSET_START:1,TIMEOUT_MS:75000,RETRIES:3,
   ...((APP_CONFIG&&APP_CONFIG.API)||{})};
 // USE_MOCK: true → 架空のモックデータ / false → server.py 経由でFANZA Webサービスから取得
 API.MODE=(APP_CONFIG&&APP_CONFIG.USE_MOCK===false)?'proxy':'mock';
@@ -1459,7 +1462,10 @@ async function apiPage(keyword,offset,hits){
   if(proxyUnavailableHere(base))throw new Error('この公開ページではAPI中継サーバー（server.py）が動いていません');
   const u=new URL(base,location.href);
   if(keyword)u.searchParams.set('keyword',keyword);u.searchParams.set('offset',offset);u.searchParams.set('hits',hits);
-  if(API.SORT)u.searchParams.set('sort',API.SORT);
+  const md=curMode();
+  u.searchParams.set('sort',md.sort);
+  if(md.period==='month')u.searchParams.set('period','month');
+  if(S.mode.floor)u.searchParams.set('floor',S.mode.floor);
   let r;
   try{const ac=new AbortController();const t=setTimeout(()=>ac.abort(),API.TIMEOUT_MS||75000);r=await fetch(u,{signal:ac.signal,headers:{Accept:'application/json'}});clearTimeout(t);}
   catch{const e=new Error('API中継サーバー（server.py）に接続できません');e.retry=true;throw e;}
@@ -1475,6 +1481,18 @@ function parseMinutes(v){
   if(m)return (+m[1])*60+(+m[2]);
   const n=parseInt(s,10);return Number.isFinite(n)&&n>0&&n<1000?n:0;
 }
+// コーナー案内：並び替え（sort / period）とフロア（floor）。rank:true のモードでは棚板に順位札を出す
+const MODES=[
+  {id:'rank',label:'人気ランキング',sort:'rank',period:'all',rank:true},
+  {id:'new',label:'最新版・新着',sort:'date',period:'all'},
+  {id:'month',label:'今月の新作TOP',sort:'rank',period:'month',rank:true},
+  {id:'review',label:'高評価順',sort:'review',period:'all'},
+  {id:'cheap',label:'安い順',sort:'-price',period:'all'},
+];
+const FLOORS=[{id:'',label:'すべて'},{id:'videoa',label:'ビデオ'},{id:'videoc',label:'素人'},{id:'anime',label:'アニメ'}];
+const curMode=()=>MODES.find(m=>m.id===S.mode.id)||MODES[0];
+const curFloor=()=>FLOORS.find(f=>f.id===S.mode.floor)||FLOORS[0];
+const pageKey=kw=>[kw||'',S.mode.id,S.mode.floor].join('|'); // ページの開始位置はキーワード・モード・フロアごとに覚える
 const httpsUrl=u=>typeof u==='string'&&/^https:\/\//i.test(u)?u:null;
 // サンプル動画：DMM公式プレイヤーのURLだけを受け付ける（https で、ホストが dmm.co.jp / dmm.com かそのサブドメイン）
 const MOVIE_HOSTS=['dmm.co.jp','dmm.com'];
@@ -1499,7 +1517,8 @@ function apiItem(r,rank){
     poster:httpsUrl(img.large)||httpsUrl(img.list)||httpsUrl(img.small),      // 手に取ったとき・壁ポスター用（大）
     posterSmall:httpsUrl(img.list)||httpsUrl(img.small)||httpsUrl(img.large), // 棚・一覧用（小）
     link:httpsUrl(r.affiliateURL),linkName:API.SOURCE_NAME||'FANZA',
-    movie:safeMovie(r.sample_movie)}; // DMM公式のサンプル動画プレイヤー（中継しない）
+    movie:safeMovie(r.sample_movie), // DMM公式のサンプル動画プレイヤー（中継しない）
+    rankNo:curMode().rank&&Number.isFinite(Number(r.position))?Number(r.position):null}; // 人気順での順位（DMM APIの並び順での位置）
 }
 // 棚1ページ分（HITS×PAGES件）を取得する。サーバーが返す next_offset（除外で補充した分を読み進めた位置）から続きを読むので、ページ同士で作品が重ならない
 // 各ページの開始位置はキーワードごとに覚えておき、「前の棚」「次の棚」で使う
@@ -1507,7 +1526,7 @@ async function loadApi(status,opt={}){
   const hits=Math.max(1,API.HITS||100),pages=Math.max(1,API.PAGES||1),first=API.OFFSET_START??1;
   const page=Math.max(0,opt.page||0);
   const kws=opt.keyword?[opt.keyword]:(Array.isArray(API.KEYWORDS)&&API.KEYWORDS.length?API.KEYWORDS:['']);
-  const single=kws.length===1, starts=single?(S.pageStarts.get(kws[0])||[first]):null;
+  const single=kws.length===1, starts=single?(S.pageStarts.get(pageKey(kws[0]))||[first]):null;
   const seen=new Map();let lastErr=null,total=null,nextStart=null;
   status(`${API.LABEL||'API'}から入荷中…`);
   for(const kw of kws){
@@ -1531,7 +1550,7 @@ async function loadApi(status,opt={}){
     }
     nextStart=done?null:off;
   }
-  if(single){const list=S.pageStarts.get(kws[0])||[first];list[page+1]=nextStart;S.pageStarts.set(kws[0],list);}
+  if(single){const k=pageKey(kws[0]),list=S.pageStarts.get(k)||[first];list[page+1]=nextStart;S.pageStarts.set(k,list);}
   S.apiTotal=total;S.apiPageSize=hits*pages;
   if(!seen.size&&lastErr)throw lastErr;
   return [...seen.values()];
@@ -1563,7 +1582,7 @@ function setStock(state,n){
 }
 function updateBadge(){
   if(S.source==='sample'){$('modeBadge').textContent=S.waiting?'見本の棚（作品データ取得中…）':'見本の棚（API未接続）';return;}
-  $('modeBadge').textContent=`${API.LABEL||'API'} ・ 入荷 ${S.items.length}本${S.posterCount?` ・ ジャケット ${S.posterCount}`:''}`;
+  $('modeBadge').textContent=`${curMode().label} ・ ${curFloor().label} ・ 入荷 ${S.items.length}本`;
 }
 async function openStore(data){
   for(const it of S.items)disposeItemTex(it);
@@ -1627,29 +1646,49 @@ async function switchToReal(all,count){
 function updatePager(){
   const size=S.apiPageSize||1, hasPrev=S.page>0;
   // 次の棚があるか：取得したときに分かった「次の開始位置」で判断（null＝結果の終わり）
-  const known=S.source==='api'?(S.pageStarts.get(S.query||'')||[])[S.page+1]:undefined;
+  const known=S.source==='api'?(S.pageStarts.get(pageKey(S.query))||[])[S.page+1]:undefined;
   const hasNext=known!==undefined?known!==null:(S.apiTotal!=null?(S.page+1)*size<S.apiTotal:(S.apiCount||0)>=size);
   $('sPrev').disabled=S.restocking||!hasPrev;$('sNext').disabled=S.restocking||!hasNext;
+  syncCorner();
   // 総ページ数は除外前の件数からの目安（最後のページまで来たら、そのページ数で確定）
   const pages=known===null?S.page+1:(S.apiTotal!=null?Math.max(S.page+1,Math.ceil(S.apiTotal/size)):null);
   $('sPage').textContent=pages?`${S.page+1} / ${known!==undefined&&hasNext?'約':''}${pages}`:`${S.page+1}`;
 }
 async function reloadShelves(keyword,page){
-  if(S.restocking)return;
+  if(S.restocking)return false;
   S.restocking=true;updatePager();
   $('loading').classList.remove('hidden');
   try{
     const {got,all}=await fetchStock(keyword,page,()=>{});
-    if(!all.length){showNoHit(keyword?`「${keyword}」は棚にありません。返却待ちかも。`:'この先の棚は空っぽでした。');return;}
+    if(!all.length){showNoHit(keyword?`「${keyword}」は棚にありません。返却待ちかも。`:'この先の棚は空っぽでした。');return false;}
     S.query=keyword;S.page=page;S.catalog=all;S.apiCount=got.length;S.stats=countKinds(all);
     guide=null;await openStore(organize(all));updateBadge();
-    showHint(keyword?`「${keyword}」で棚を入れ替えました。${all.length}本あります`:`棚を入れ替えました。${all.length}本あります`,3000);
-  }catch(err){showNoHit(`入荷できませんでした。${err.message}`,'入荷待ち');}
+    const where=`${curMode().label}・${curFloor().label}`;
+    showHint(keyword?`「${keyword}」（${where}）で棚を入れ替えました。${all.length}本あります`:`「${where}」に棚を入れ替えました。${all.length}本あります`,3000);
+    return true;
+  }catch(err){showNoHit(`入荷できませんでした。${err.message}`,'入荷待ち');return false;}
   finally{S.restocking=false;$('loading').classList.add('hidden');updatePager();}
 }
 $('shelfbar').onsubmit=e=>{e.preventDefault();$('sq').blur();reloadShelves($('sq').value.trim(),0);};
 $('sPrev').onclick=()=>reloadShelves(S.query,Math.max(0,S.page-1));
 $('sNext').onclick=()=>reloadShelves(S.query,S.page+1);
+// ---- コーナー案内（並び替え・フロア）：切り替えたら1ページ目（offset=1）から棚を入れ替える ----
+function syncCorner(){
+  const ok=S.source==='api'&&!S.restocking; // 作品データが届くまで（見本の棚の間）は切り替えない
+  const sel=$('cbSort');sel.value=S.mode.id;sel.disabled=!ok;
+  document.querySelectorAll('#cornerbar [data-floor]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.floor===S.mode.floor));b.disabled=!ok;});
+  $('cornerbar').title=ok?'':(S.source==='api'?'棚を入れ替え中…':'作品データが届くと切り替えられます');
+}
+async function setCorner(next){
+  if(S.source!=='api'||S.restocking)return syncCorner();
+  const prev=S.mode;S.mode={...S.mode,...next};
+  if(prev.id===S.mode.id&&prev.floor===S.mode.floor)return syncCorner();
+  const ok=await reloadShelves(S.query,0);
+  if(!ok)S.mode=prev; // 入れ替えられなかったら元のモードに戻す
+  syncCorner();updatePager();updateBadge();
+}
+$('cbSort').onchange=e=>setCorner({id:e.target.value});
+document.querySelectorAll('#cornerbar [data-floor]').forEach(b=>b.onclick=()=>setCorner({floor:b.dataset.floor}));
 // 検索欄に入力中は WASD などの移動キーを無効にする
 $('sq').addEventListener('keydown',e=>e.stopPropagation());
 $('enter').onclick=async()=>{
@@ -2192,7 +2231,7 @@ function renderList(){
     if(q&&![it.title,...(it.cast||[]),...(it.genres||[]),...(it.makers||[]),...(it.series||[])].join(' ').toLowerCase().includes(q))return false;
     return true;});
   $('lCount').textContent=`${arr.length}本 ／ 入荷数 ${S.items.length}本`;
-  $('lgrid').innerHTML=arr.map(it=>{const tags=(it.leaving?'<span class="ll">今月で返却</span>':'')+(popsFor(it).length?'<span class="lpop">POP</span>':'');
+  $('lgrid').innerHTML=arr.map(it=>{const tags=(it.rankNo?`<span class="lrank">人気 No.${it.rankNo}</span>`:'')+(it.leaving?'<span class="ll">今月で返却</span>':'')+(popsFor(it).length?'<span class="lpop">POP</span>':'');
     return `<button class="lcard" data-key="${esc(it.key)}"><div class="lp"><img data-key="${esc(it.key)}" alt=""></div>${tags?`<div class="ltags">${tags}</div>`:''}<b>${esc(it.title)}</b><small>${esc([it.date,(AISLE[it.aisle]||AISLE.trend).n].filter(Boolean).join(' ・ '))}</small></button>`;}).join('')||'<div class="lempty"><b>貸出中</b><span>この条件の棚は空っぽ。言葉を変えて探してみて。</span></div>';
   observeThumbs();
 }

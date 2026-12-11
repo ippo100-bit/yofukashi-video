@@ -1,7 +1,10 @@
 """
 夜更かしビデオ ― FANZA Webサービス（DMM API）中継サーバー（FastAPI）
 
-- GET /api/items?keyword=&offset=&hits=&sort=
+- GET /api/items?keyword=&offset=&hits=&sort=&period=&floor=
+    sort  : rank（人気）/ date（新着）/ review（高評価）/ -price（安い順）/ price（高い順）。それ以外は rank
+    period: month なら直近30日（gte_date を付ける）。all・未指定・それ以外は期間を絞らない
+    floor : ""（すべて＝動画全体）/ videoa（ビデオ）/ videoc（素人）/ anime（アニメ）。それ以外は ""
     DMM API（https://api.dmm.com/affiliate/v3/ItemList）へ中継し、表示に必要な事実データだけを返す。
     api_id は .env の DMM_API_ID から読み、ブラウザには一切出さない。
     非同意・違法行為・極端な暴力・未成年を連想させる語を含む作品は、ここで除外する（NG_WORDS）。
@@ -27,7 +30,9 @@ import re
 import socket
 import time
 import unicodedata
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -47,8 +52,30 @@ DMM_ENDPOINT = "https://api.dmm.com/affiliate/v3/ItemList"
 DMM_API_ID = os.getenv("DMM_API_ID", "").strip()
 # APIリクエスト専用のアフィリエイトID（末尾 990〜999）
 DMM_AFFILIATE_ID = "3939wars5457-990"
-FIXED_PARAMS = {"site": "FANZA", "service": "digital", "floor": "videoa", "output": "json"}
-SORTS = {"rank", "date", "review", "match", "price", "-price"}
+FIXED_PARAMS = {"site": "FANZA", "service": "digital", "output": "json"}  # service は常に digital（動画）
+SORTS = ("rank", "date", "review", "-price", "price")   # これ以外は rank にする
+FLOORS = ("", "videoa", "videoc", "anime")              # "" は floor を付けない（動画全体）。これ以外は ""
+PERIODS = ("all", "month")                              # month は直近30日。これ以外は all
+JST = ZoneInfo("Asia/Tokyo")
+
+
+def query_options(sort: str, period: str, floor: str) -> dict:
+    """並び順・期間・フロアを、許可した値だけに直す（不正な値は安全な既定値に）"""
+    sort = sort if sort in SORTS else "rank"
+    period = period if period in PERIODS else "all"
+    floor = floor if floor in FLOORS else ""
+    gte_date = (datetime.now(JST) - timedelta(days=30)).strftime("%Y-%m-%dT00:00:00") if period == "month" else ""
+    return {"sort": sort, "period": period, "floor": floor, "gte_date": gte_date}
+
+
+def dmm_params(opts: dict) -> dict:
+    """DMM API に渡す並び順・フロア・期間のパラメータ"""
+    q = {"sort": opts["sort"]}
+    if opts["floor"]:
+        q["floor"] = opts["floor"]
+    if opts["gte_date"]:
+        q["gte_date"] = opts["gte_date"]
+    return q
 
 API_TIMEOUT = float(os.getenv("API_TIMEOUT", "15"))
 DMM_MAX_OFFSET = 50000  # DMM API の offset の上限
@@ -215,9 +242,9 @@ class UpstreamError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
-async def dmm_item_list(client: httpx.AsyncClient, keyword: str, offset: int, hits: int, sort: str) -> dict:
+async def dmm_item_list(client: httpx.AsyncClient, keyword: str, offset: int, hits: int, opts: dict) -> dict:
     """DMM API を1回呼んで result を返す。失敗したら UpstreamError（api_id はメッセージに出さない）"""
-    params = {"api_id": DMM_API_ID, "affiliate_id": DMM_AFFILIATE_ID, **FIXED_PARAMS, "hits": hits, "offset": offset, "sort": sort}
+    params = {"api_id": DMM_API_ID, "affiliate_id": DMM_AFFILIATE_ID, **FIXED_PARAMS, "hits": hits, "offset": offset, **dmm_params(opts)}
     if keyword:
         params["keyword"] = keyword
     try:
@@ -244,17 +271,19 @@ async def items(
     keyword: str = Query("", max_length=60),
     offset: int = Query(1, ge=1, le=50000),
     hits: int = Query(100, ge=1, le=100),
-    sort: str = Query("rank"),
+    sort: str = Query("rank", max_length=20),
+    period: str = Query("", max_length=20),
+    floor: str = Query("", max_length=20),
 ):
     if not DMM_API_ID:
         return error(503, "not_configured", "サーバーの .env に DMM_API_ID が設定されていません")
-    if sort not in SORTS:
-        return error(400, "bad_request", "sort の値が正しくありません")
+    opts = query_options(sort, period, floor)
+    applied = {k: opts[k] for k in ("sort", "period", "floor", "gte_date")}
     keyword = keyword.strip()
     if keyword and is_ng(keyword):  # 除外ワードでの検索には何も返さない
-        return {"result": {"status": 200, "result_count": 0, "total_count": 0, "first_position": offset, "next_offset": None, "items": [], "filtered": 0}}
+        return {"result": {"status": 200, "result_count": 0, "total_count": 0, "first_position": offset, "next_offset": None, "items": [], "filtered": 0, "applied": applied}}
 
-    key = (keyword, offset, hits, sort)
+    key = (keyword, offset, hits, opts["sort"], opts["period"], opts["floor"], opts["gte_date"])
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < CACHE_TTL:
         return hit[1]
@@ -266,7 +295,7 @@ async def items(
     async with httpx.AsyncClient(timeout=API_TIMEOUT) as client:
         while len(kept) < hits and calls < UPSTREAM_MAX_REQUESTS and cur <= DMM_MAX_OFFSET:
             try:
-                result = await dmm_item_list(client, keyword, cur, hits, sort)
+                result = await dmm_item_list(client, keyword, cur, hits, opts)
             except UpstreamError as e:
                 if calls == 0:
                     return error(e.status, e.code, e.message)
@@ -278,11 +307,13 @@ async def items(
             first = int(result.get("first_position") or cur)
             next_offset = first
             for r in raw:
+                position = next_offset   # DMM API の並び順での位置（人気順なら順位）
                 next_offset += 1  # この位置までは読んだ（次はここから）
                 scanned += 1
                 x = slim(r)
                 if not x:
                     continue
+                x["position"] = position
                 if blocked(x):
                     filtered += 1
                     continue
@@ -309,6 +340,7 @@ async def items(
         "scanned": scanned,                   # 読んだ件数
         "upstream_requests": calls,           # DMM API を呼んだ回数
         "partial": partial,
+        "applied": applied,                   # 実際に使った並び順・期間・フロア
     }}
     if partial:
         return body  # 途中で失敗した結果はキャッシュしない
