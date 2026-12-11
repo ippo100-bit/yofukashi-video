@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'fuser -k 8007/tcp 8008/tcp 2>/dev/null || true; pkill -f \"server\\.py.*800[78]\" 2>/dev/null || true; exit 0'"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -35,7 +35,7 @@
 <canvas id="pvc" class="view"></canvas>
 <div id="cross" class="hidden"></div>
 
-<header id="hud" class="hidden"><div class="brand glass"><b>夜更かしビデオ</b><span id="modeBadge">在庫</span><span id="nightBadge" class="hidden"></span><span id="crouchBadge" class="hidden">かがみ中</span></div>
+<header id="hud" class="hidden"><div class="brand glass"><b>夜更かしビデオ</b><span id="modeBadge">在庫</span><span id="nightBadge" class="hidden"></span><span id="crouchBadge" class="hidden">かがみ中</span><button type="button" id="helpBtn" class="helpbtn" aria-expanded="false" aria-controls="helpPop" aria-label="操作ガイド">?</button></div>
   <form id="shelfbar" class="glass" role="search" autocomplete="off">
     <input id="sq" type="search" placeholder="キーワードで探す（例：VR）" aria-label="キーワードで探す">
     <button type="submit">探す</button>
@@ -61,6 +61,14 @@
     </div>
   </nav>
 </header>
+<!-- 操作ガイド（[?] で開閉） -->
+<div id="helpPop" class="helppop hidden" role="dialog" aria-label="操作ガイド">
+  <h2>歩き方</h2>
+  <p><b>PC</b>：WASD か矢印キーで歩く。ドラッグで見回す。クリックでケースを手に取る。C キーでかがむ。</p>
+  <p><b>スマホ</b>：左下を指でなぞると歩く。右側をなぞると見回す。ケースはタップで手に取れます。</p>
+  <p>下の段が見えにくいときは「かがむ」。迷ったら、レジの店員に聞くと棚まで案内してくれます。</p>
+  <p class="helplegal">※店内は架空のレンタルビデオ店の演出です。料金表・「今月で返却」などの札も架空のもので、実際の購入・視聴はFANZAの作品ページで行います。<br>※作品データとパッケージ画像はFANZA Webサービスから取得し、加工せずに表示しています。画像の権利は各権利者に帰属します。</p>
+</div>
 <div id="hint" class="glass"></div>
 <div id="joy" class="hidden"><i></i></div>
 <nav id="dock" class="hidden">
@@ -156,31 +164,10 @@
   <div id="lgrid"></div>
 </div>
 
-<div id="noren" aria-hidden="true"><div class="rod"></div><div class="cloths"><span>夜</span><span>更</span><span>か</span><span>し</span><span class="w">ビデオ</span></div></div>
-<!-- 入口 -->
-<div id="start">
-  <div class="scard">
-    <div class="eyebrow">LATE NIGHT VIDEO STORE</div>
-    <h1>夜更かし<span>ビデオ</span></h1>
-    <div class="rule"></div>
-    <p class="lead">深夜もやってます。<br>気になるパッケージは手に取って、裏の作品データもどうぞ。</p>
-    <p class="nightmsg" id="nightMsg"></p>
-    <div class="stock busy" id="stock"><span class="dot"></span><span id="stockTxt">開店準備中…</span></div>
-    <p class="apinote hidden" id="apinote"></p>
-    <button id="enter">のれんをくぐる<span>→</span></button>
-    <div id="status"></div>
-    <details><summary>歩き方</summary>
-      <p>スマホ：左下を指でなぞると歩く。右側をなぞると見回す。パッケージはタップで手に取れます。</p>
-      <p>PC：WASDか矢印キーで歩く。ドラッグで見回す。クリックで手に取る。Cキーでかがむ。</p>
-      <p>下の段が見えにくいときは「かがむ」。迷ったら、レジの店員に聞いてみてください。棚まで連れてってくれます。</p>
-    </details>
-    <p class="legal">※店内は架空のレンタルビデオ店の演出です。料金表・「今月で返却」などの札も架空のもので、実際の購入・視聴はFANZAの作品ページで行います。<br>※作品データとパッケージ画像はFANZA Webサービスから取得し、加工せずに表示しています。画像の権利は各権利者に帰属します。</p>
-    <p class="scredit">Powered by <a href="https://affiliate.dmm.com/api/">FANZA Webサービス</a></p>
-  </div>
-</div>
-<!-- 開店前（のれんをくぐってから、最初の棚が並ぶまで）：暗い店内にスポットライト、ケースは #pvc に描く
-     重なり順：入口（#start）→ この画面 → ケース（#pvc）→ PR表記・クレジット（#prbar） -->
-<div id="ld" class="hidden">
+
+<!-- 開店前（3D店舗を開いてから、最初の棚が並ぶまで）：暗い店内にスポットライト、ケースは #pvc に描く
+     ページを開いた瞬間から表示する。重なり順：店内 → この画面 → ケース（#pvc）→ PR表記・クレジット（#prbar） -->
+<div id="ld" class="on">
   <canvas id="ldDust" aria-hidden="true"></canvas>
   <div class="ld-light" aria-hidden="true"></div>
   <div class="ld-rank" id="ldRank"></div>

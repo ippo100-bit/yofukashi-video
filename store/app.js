@@ -46,7 +46,7 @@ const store=(()=>{const mem={};return{
   set(k,v){mem[k]=v;}
 };})();
 const S = {
-  phase:'start',
+  phase:'loading', // ページを開いたら、すぐ開店前の画面（入口の紙カードは廃止）
   mode:store.get('rva_mode',(window.APP_CONFIG&&window.APP_CONFIG.DEFAULT_MODE)||'auto'),
   items:[], faces:[], catalog:[], source:'offline', loadPromise:null, modal:false, query:'', page:0, apiTotal:null, apiPageSize:0, pageStarts:new Map(), mode:{id:'rank',floor:'videoa'},
   span:1, viewStack:[], fillToken:0, slotTotal:0, slotNeed:0, faceShare:0, // 表示中の棚＝ page から span ページ分（追加入荷で増える）
@@ -1638,25 +1638,12 @@ async function loadApi(status,opt={}){
    ===================================================================== */
 
 function setStock(state,n){
-  const pill=$('stock'),el=$('stockTxt'),note=$('apinote');
-  const showNote=t=>{if(!note)return;note.textContent=t;note.classList.toggle('hidden',!t);};
-  if(state==='loading'){pill.classList.add('busy');el.textContent=`入荷中…（${n||0}本）`;return;}
-  if(state==='waiting'){
-    pill.classList.add('busy');el.textContent=`見本の棚を表示中 ・ 作品データを取得中…${n?`（${n}）`:''}`;
-    showNote('作品データを読み込んでいます（初回は数十秒かかることがあります）。届きしだい、実際の作品棚に切り替わります。先に見本の棚へ入ってもかまいません。');
-    return;
-  }
-  pill.classList.remove('busy');
-  if(state==='sample'){
-    el.textContent=`見本の棚を表示中（架空のケース ${S.catalog.length}本）`;
-    // 技術的な理由はローカルで確認するときだけ画面に出す（公開ページではコンソールのみ）
-    const local=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-    console.warn('[夜更かしビデオ] 作品データを取得できませんでした:',n);
-    showNote(`ただいま作品データを取得できないため、架空の「見本ケース」を並べています。時間をおいて開き直してください。${local?`（${n}）`:''}`);
-    return;
-  }
-  showNote('');
-  el.textContent=`本日の入荷 ${S.catalog.length}本${API.MODE==='mock'?'　※お試し在庫（架空のモック）':''}`;
+  if(state!=='sample'){if(state!=='waiting'&&state!=='loading')S.notice='';return;}
+  // 技術的な理由はローカルで確認するときだけ画面に出す（公開ページではコンソールのみ）
+  const local=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  console.warn('[夜更かしビデオ] 作品データを取得できませんでした:',n);
+  S.notice=`ただいま作品データを取得できないため、架空の「見本ケース」を並べています。時間をおいて開き直してください。${local?`（${n}）`:''}`;
+  if(S.phase==='store')showHint(S.notice,9000);
 }
 function updateBadge(){
   if(S.source==='sample'){$('modeBadge').textContent=S.waiting?'見本の棚（作品データ取得中…）':'見本の棚（API未接続）';return;}
@@ -1689,7 +1676,7 @@ async function loadStock(){
   S.source='sample';S.waiting=true;S.stockError='';
   const smp=await fetchStock('',0,()=>{});
   S.catalog=smp.all;S.apiCount=smp.got.length;S.stats=countKinds(smp.all);
-  if(S.phase==='start')await rebuildStore(organize(S.catalog));
+  if(S.phase!=='store')await rebuildStore(organize(S.catalog));
   setStock('waiting');updateBadge();updatePager();
   S.realPromise=loadRealStock();
 }
@@ -1716,7 +1703,7 @@ async function loadRealStockInner(tries){
   }
   S.waiting=false;setStock('sample',S.stockError);updateBadge();
 }
-const waitNoPreview=async()=>{while(pv||S.restocking||$('enter').disabled||(ld&&ld.phase==='fly'))await sleep(300);};
+const waitNoPreview=async()=>{while(pv||S.restocking||(ld&&ld.phase==='fly'))await sleep(300);};
 async function switchToReal(all,count){
   await waitNoPreview(); // 手に取っている最中・棚の入れ替え中は待つ
   const inStore=S.phase==='store';
@@ -1814,31 +1801,22 @@ $('cbSort').onchange=e=>setCorner({id:e.target.value});
 document.querySelectorAll('#cornerbar [data-floor]').forEach(b=>b.onclick=()=>setCorner({floor:b.dataset.floor}));
 // 検索欄に入力中は WASD などの移動キーを無効にする
 $('sq').addEventListener('keydown',e=>e.stopPropagation());
-$('enter').onclick=async()=>{
-  if(ld)return;
-  const st=t=>{$('status').textContent=t;};
-  $('enter').disabled=true;
-  try{
-    if(S.loadPromise){st('棚の準備を待っています…');await S.loadPromise;}
-    if(!S.catalog.length){st(`作品を取得できませんでした（${S.stockError||'0件'}）。config.js / .env の設定を確認してください`);return;}
-    if(!S.items.length)await rebuildStore(organize(S.catalog));
-    st('');
-    startLoader(); // 最初の棚が並ぶまで、開店前の画面（1位のケース）を見せる
-  }finally{$('enter').disabled=false;}
-};
 $('bExit').onclick=()=>{
-  stopSampleMovie();
-  S.phase='start';guide=null;closeList();
-  ['hud','dock','cross'].forEach(id=>$(id).classList.add('hidden'));
-  const s=$('start');s.classList.remove('hidden');requestAnimationFrame(()=>s.classList.remove('fade'));
-  patrolT=nearestPatrolT();
+  stopSampleMovie();guide=null;closeList();
+  P.x=0;P.z=4.3;P.yaw=0;P.pitch=-0.06; // 店の入口に戻る（奥のランキング棚が正面）
+  mainDirty=true;showHint('入口に戻りました',2500);
 };
+// 操作ガイド [?]：開閉。外側のクリック・ESCで閉じる
+function setHelp(open){$('helpPop').classList.toggle('hidden',!open);$('helpBtn').setAttribute('aria-expanded',String(open));}
+$('helpBtn').onclick=e=>{e.stopPropagation();setHelp($('helpPop').classList.contains('hidden'));};
+$('helpPop').addEventListener('pointerdown',e=>e.stopPropagation());
+addEventListener('pointerdown',()=>{if(!$('helpPop').classList.contains('hidden'))setHelp(false);});
+addEventListener('keydown',e=>{if(e.key==='Escape')setHelp(false);});
 let hintT;function showHint(t,ms=6000){const h=$('hint');h.textContent=t;h.style.opacity=1;clearTimeout(hintT);hintT=setTimeout(()=>h.style.opacity=0,ms);}
 
 // 自動巡回カメラ
 const patrol=new THREE.CatmullRomCurve3([[0,3.8],[-4.4,1.1],[-6.98,-0.4],[-6.98,-4.3],[-4.4,-4.53],[0,-4.53],[4.4,-4.53],[6.98,-4.3],[6.98,-0.4],[4.4,1.1]].map(([x,z])=>new THREE.Vector3(x,1.6,z)),true,'centripetal');
 const patrolLen=patrol.getLength();let patrolT=0;
-function nearestPatrolT(){let best=0,bd=1e9;for(let i=0;i<200;i++){const p=patrol.getPointAt(i/200);const d=(p.x-P.x)**2+(p.z-P.z)**2;if(d<bd){bd=d;best=i/200;}}return best;}
 const LOOK_CENTER=new THREE.Vector3(0,1.25,-2.3);
 function patrolStep(dt){
   patrolT=(patrolT+dt*0.42/patrolLen)%1;
@@ -1914,7 +1892,7 @@ function nightInfo(d=new Date()){
   if(h<17)return{late:false,badge:'',msg:'昼間の店内です。夜になると、もうちょっと暗くなります。'};
   return{late:false,badge:'',msg:'日が暮れてきました。今夜の1本、探していってください。'};
 }
-function renderNight(){const n=nightInfo();$('nightMsg').textContent=n.msg;const b=$('nightBadge');b.textContent=n.badge;b.classList.toggle('hidden',!n.late);}
+function renderNight(){const n=nightInfo();const b=$('nightBadge');b.textContent=n.badge;b.classList.toggle('hidden',!n.late);}
 renderNight();setInterval(renderNight,60000);
 function tap(x,y){
   if(ld)return; // 開店の演出中は手に取らない
@@ -2223,12 +2201,12 @@ function pvFacingBack(){_q.setFromEuler(_e.set(pv.tilt,pv.yaw,0,'XYZ'));return _
 // ドラッグ／スワイプで回転（中央の枠の上で。左右＝Y軸、上下＝X軸）
 const dvStage=$('dvStage');
 dvStage.addEventListener('pointerdown',e=>{if(!pv||pv.phase!=='open'||e.target.closest('.dv-arrow')||!pv.mesh.visible)return;
-  pv.drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};pv.vel=0;pv.velT=0;pv.flip=null;dvStage.classList.add('grab');try{dvStage.setPointerCapture(e.pointerId);}catch{}});
+  pv.drag={id:e.pointerId,x:e.clientX,y:e.clientY,ts:e.timeStamp};pv.lastTs=e.timeStamp;pv.vel=0;pv.velT=0;pv.flip=null;dvStage.classList.add('grab');try{dvStage.setPointerCapture(e.pointerId);}catch{}});
 dvStage.addEventListener('pointermove',e=>{if(!pv||!pv.drag||e.pointerId!==pv.drag.id)return;
-  const dx=e.clientX-pv.drag.x,dy=e.clientY-pv.drag.y,now=performance.now(),dt=Math.max(1,now-pv.drag.t)/1000;
+  const dx=e.clientX-pv.drag.x,dy=e.clientY-pv.drag.y,dt=Math.max(1,e.timeStamp-pv.drag.ts)/1000; // イベント自身の timeStamp の差
   pv.yaw+=dx*0.011;pv.tilt+=dy*0.011;pv.vel=clamp(dx*0.011/dt*0.35,-5,5);pv.velT=clamp(dy*0.011/dt*0.35,-5,5);
-  pv.drag.x=e.clientX;pv.drag.y=e.clientY;pv.drag.t=now;pv.lastMove=now;});
-const endPv=e=>{if(pv&&pv.drag&&e.pointerId===pv.drag.id){pv.drag=null;dvStage.classList.remove('grab');if(performance.now()-pv.lastMove>120){pv.vel=0;pv.velT=0;}}};
+  pv.drag.x=e.clientX;pv.drag.y=e.clientY;pv.drag.ts=e.timeStamp;pv.lastTs=e.timeStamp;});
+const endPv=e=>{if(pv&&pv.drag&&e.pointerId===pv.drag.id){pv.drag=null;dvStage.classList.remove('grab');if(e.timeStamp-(pv.lastTs??e.timeStamp)>120){pv.vel=0;pv.velT=0;}}};
 dvStage.addEventListener('pointerup',endPv);dvStage.addEventListener('pointercancel',endPv);
 // 裏面／オモテ面を見る：イージングで180度回し、上下の傾きはまっすぐに戻す
 $('pvFlip').onclick=()=>{if(!pv||pv.phase!=='open'||!pv.mesh.visible)return;
@@ -2547,7 +2525,6 @@ function ldPrecompile(){
 function startLoader(){
   P.x=0;P.z=4.3;P.yaw=0;P.pitch=-0.06;guide=null; // 入口に立って、奥のランキング棚のほうを向く
   S.phase='loading';
-  $('noren').classList.add('pass');setTimeout(()=>$('noren').classList.add('hidden'),1200);
   const el=$('ld');el.classList.remove('hidden','out','grab');void el.offsetWidth;el.classList.add('on');
   pvRig.visible=false;ldRig.visible=true;
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(CW,CH,CD),ldBlackMats());pvScene.add(mesh);
@@ -2667,7 +2644,7 @@ function ldStartFlight(now){
     L.to={p:camera.position.clone().addScaledVector(_v,9),q:L.from.q.clone(),s:new THREE.Vector3(0.001,0.001,0.001),ref:null};
   }
   ldLast={target:L.to.ref?'rank-slot':'center',key:L.item?L.item.key:null,rankNo:L.item?L.item.rankNo:null,swapped:L.swapped,t:Math.round(now-L.t0)};
-  $('ld').classList.add('out');ldTips(false);$('start').classList.add('fade');
+  $('ld').classList.add('out');ldTips(false);
   mainDirty=true;
 }
 function ldFly(now){
@@ -2680,7 +2657,7 @@ function ldFly(now){
 function ldAbort(){
   if(!ld)return;
   if(!ld.to)ld.to={ref:null};
-  try{ldFinish();}catch(e){console.error(e);ld=null;ldRig.visible=false;pvRig.visible=true;S.phase='store';$('ld').classList.add('hidden');$('start').classList.add('hidden');['hud','dock','cross'].forEach(id=>$(id).classList.remove('hidden'));}
+  try{ldFinish();}catch(e){console.error(e);ld=null;ldRig.visible=false;pvRig.visible=true;S.phase='store';$('ld').classList.add('hidden');['hud','dock','cross'].forEach(id=>$(id).classList.remove('hidden'));}
 }
 function ldFinish(){
   const L=ld;S.phase='store';
@@ -2689,10 +2666,9 @@ function ldFinish(){
   if(L.swapped){disposePvMats(L.mesh.material);if(L.mesh.geometry!==CASE_GEO)L.mesh.geometry.dispose();}else L.mesh.geometry.dispose();
   ld=null;ldRig.visible=false;pvRig.visible=true;pvRenderer.render(pvScene,camera);
   const el=$('ld');el.classList.add('hidden');el.classList.remove('on','out','grab');
-  $('start').classList.add('hidden');
   ['hud','dock','cross'].forEach(id=>$(id).classList.remove('hidden'));
   updateBadge();updatePager();
-  showHint(isTouch?'左下をなぞって移動 ／ 右側ドラッグで見回す ／ ケースをタップ':'WASD・矢印で移動 ／ ドラッグで見回す ／ クリックで手に取る');
+  showHint(S.notice||(isTouch?'左下をなぞって移動 ／ 右側ドラッグで見回す ／ ケースをタップ ／ ? で操作ガイド':'WASD・矢印で移動 ／ ドラッグで見回す ／ クリックで手に取る ／ ? で操作ガイド'),S.notice?9000:6000);
   initQuick();
   mainDirty=true;
 }
@@ -2729,13 +2705,14 @@ function ldDust(dt,now){
 // ドラッグ／スワイプでケースを回す（横＝Y軸、縦＝X軸。360度自由）。指を離した勢いはそのまま慣性に
 {
   const el=$('ld');
-  el.addEventListener('pointerdown',e=>{if(!ld||ld.phase!=='show')return;ld.drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};ld.lastMove=performance.now();el.classList.add('grab');try{el.setPointerCapture(e.pointerId);}catch{}});
+  // 指の速さ・止めていた時間は、描画や処理の時刻ではなくポインターイベント自身の timeStamp の差で測る（フレームレートに左右されない）
+  el.addEventListener('pointerdown',e=>{if(!ld||ld.phase!=='show')return;ld.drag={id:e.pointerId,x:e.clientX,y:e.clientY,ts:e.timeStamp};ld.lastTs=e.timeStamp;el.classList.add('grab');try{el.setPointerCapture(e.pointerId);}catch{}});
   el.addEventListener('pointermove',e=>{const L=ld;if(!L||!L.drag||e.pointerId!==L.drag.id)return;
-    const now=performance.now(),dt=Math.max(8,now-L.drag.t)/1000,dx=e.clientX-L.drag.x,dy=e.clientY-L.drag.y;
+    const dt=Math.max(8,e.timeStamp-L.drag.ts)/1000,dx=e.clientX-L.drag.x,dy=e.clientY-L.drag.y;
     L.yaw+=dx*0.0105;L.tilt+=dy*0.0105;
     L.vy=L.vy*0.4+clamp(dx*0.0105/dt,-9,9)*0.6;L.vt=L.vt*0.4+clamp(dy*0.0105/dt,-9,9)*0.6; // 指の速さを少しならして、離したときの勢いに
-    L.drag.x=e.clientX;L.drag.y=e.clientY;L.drag.t=now;L.lastMove=now;});
-  const end=e=>{const L=ld;if(!L||!L.drag||e.pointerId!==L.drag.id)return;L.drag=null;el.classList.remove('grab');if(performance.now()-(L.lastMove||0)>140){L.vy*=0.2;L.vt*=0.2;}};
+    L.drag.x=e.clientX;L.drag.y=e.clientY;L.drag.ts=e.timeStamp;L.lastTs=e.timeStamp;});
+  const end=e=>{const L=ld;if(!L||!L.drag||e.pointerId!==L.drag.id)return;L.drag=null;el.classList.remove('grab');if(e.timeStamp-(L.lastTs??e.timeStamp)>140){L.vy*=0.2;L.vt*=0.2;}}; // 止めてから離したら勢いは弱く
   el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
 }
 
@@ -2783,8 +2760,6 @@ function frame(now){
    11. BOOT
    ===================================================================== */
 const AGE_OK=(()=>{try{return sessionStorage.getItem('age_verified')==='true';}catch{return false;}})();
-function pushNoren(){const n=$('noren');n.classList.remove('push');void n.offsetWidth;n.classList.add('push');$('start').classList.remove('reveal');void $('start').offsetWidth;$('start').classList.add('reveal');}
-if(AGE_OK)pushNoren();
 (async function boot(){
   if(!AGE_OK)return; // 年齢確認が済んでいない（head内のスクリプトがトップへ移動させる）
   await loadFonts(['営業時間10:00〜翌2:00年中無休深夜0時以降の返却は入口の返却BOXへどうぞレンタル料金のご案内新作準新作旧作1泊2日7泊8日¥390¥290¥110料金は架空のものです会員証をご提示ください深夜割23時以降の旧作半額会員証新規発行入会金・年会費無料レジで3分貸出・返却おすすめ相談レンタル・返却・ご相談はこちらいらっしゃいませ会員証をスキャンしてください……ヨル夜更かしビデオ今月で返却店長おすすめ',...Object.values(AISLE).map(a=>a.n)]);
@@ -2793,5 +2768,6 @@ if(AGE_OK)pushNoren();
   await rebuildStore(organize([]));
   requestAnimationFrame(frame);
   S.loadPromise=loadStock();
-  idleTick().then(ldPrecompile); // 入口の画面を見ている間に、開店前の画面の素材を準備しておく（表示した瞬間に止まらないように）
+  ldPrecompile(); // ジャケットに貼り替えるときに止まらないよう、使う素材を先に準備
+  startLoader();  // 年齢確認を通ってこのページに来たら、すぐ開店前の画面（1位のケース）から始める
 })();

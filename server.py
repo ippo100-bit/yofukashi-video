@@ -30,9 +30,9 @@ import re
 import socket
 import time
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -56,7 +56,10 @@ FIXED_PARAMS = {"site": "FANZA", "service": "digital", "output": "json"}  # serv
 SORTS = ("rank", "date", "review", "-price", "price")   # これ以外は rank にする
 FLOORS = ("", "videoa", "videoc", "anime")              # "" は floor を付けない（動画全体）。これ以外は ""
 PERIODS = ("all", "month")                              # month は直近30日。これ以外は all
-JST = ZoneInfo("Asia/Tokyo")
+try:
+    JST = ZoneInfo("Asia/Tokyo")
+except (ZoneInfoNotFoundError, ValueError):  # Windows で tzdata が入っていないときなど：日本は夏時間が無いので UTC+9 固定で同じ
+    JST = timezone(timedelta(hours=9))
 
 
 def query_options(sort: str, period: str, floor: str) -> dict:
