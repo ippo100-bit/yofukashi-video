@@ -50,7 +50,10 @@ python server.py              # → http://localhost:8000
 - `api_id` は `.env`（Render では Environment）にだけ置き、HTML・JavaScript には含めません。
 - APIリクエストのアフィリエイトIDは `3939wars5457-990`（API用の末尾990）です。
 - 取得条件は `site=FANZA` / `service=digital` / `floor=videoa` です。
-- 過激・暴力・非同意・未成年を連想させる語を含む作品は、`server.py` で除外しています（`NG_WORDS`。`.env` の `NG_WORDS_EXTRA` で追加可）。
+- 非同意・現実では違法な行為（痴漢・盗撮・拉致監禁など）・極端な暴力・未成年を連想させる語を含む作品は、`server.py` で除外しています
+  （`NG_WORDS`。制服・コスプレなど成人同士の一般的なシチュエーションは除外しません。`.env` の `NG_WORDS_EXTRA` で追加可）。
+- 除外で1回分（`hits` 件）に足りなくなったときは、続きを DMM API から追加で取得して補充します（1回あたり最大 `UPSTREAM_MAX_REQUESTS` 回、既定4回）。
+  サーバーは次に読む位置（`next_offset`）を返し、3D店舗の「次の棚」はそこから続きを読むので、ページ同士で作品が重なりません。
 - パッケージ画像は加工しません（切り抜き・フィルタ・文字の重ね描きなし）。
   - 3D空間のケース（棚・手に取ったとき）：`server.py` の `/api/image-proxy` 経由で読み込みます（DMMの画像サーバーがCORSを許可していないため）。
     中継は `https://pics.dmm.co.jp/` と `https://p.dmm.co.jp/` の画像だけを受け付け、ディスクに保存せず、加工もせずにそのまま返します。

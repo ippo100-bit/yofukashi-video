@@ -48,7 +48,7 @@ const store=(()=>{const mem={};return{
 const S = {
   phase:'start',
   mode:store.get('rva_mode',(window.APP_CONFIG&&window.APP_CONFIG.DEFAULT_MODE)||'auto'),
-  items:[], faces:[], catalog:[], source:'offline', loadPromise:null, modal:false, query:'', page:0, apiTotal:null, apiPageSize:0,
+  items:[], faces:[], catalog:[], source:'offline', loadPromise:null, modal:false, query:'', page:0, apiTotal:null, apiPageSize:0, pageStarts:new Map(),
 };
 // --- POP storage ---
 const POP_STYLES = {
@@ -1490,25 +1490,37 @@ function apiItem(r,rank){
     posterSmall:httpsUrl(img.list)||httpsUrl(img.small)||httpsUrl(img.large), // 棚・一覧用（小）
     link:httpsUrl(r.affiliateURL),linkName:API.SOURCE_NAME||'FANZA'};
 }
+// 棚1ページ分（HITS×PAGES件）を取得する。サーバーが返す next_offset（除外で補充した分を読み進めた位置）から続きを読むので、ページ同士で作品が重ならない
+// 各ページの開始位置はキーワードごとに覚えておき、「前の棚」「次の棚」で使う
 async function loadApi(status,opt={}){
-  const hits=Math.max(1,API.HITS||100),pages=Math.max(1,API.PAGES||1);
+  const hits=Math.max(1,API.HITS||100),pages=Math.max(1,API.PAGES||1),first=API.OFFSET_START??1;
   const page=Math.max(0,opt.page||0);
-  const start=(API.OFFSET_START??1)+page*hits*pages;      // 1ページ＝HITS×PAGES 件
   const kws=opt.keyword?[opt.keyword]:(Array.isArray(API.KEYWORDS)&&API.KEYWORDS.length?API.KEYWORDS:['']);
-  const seen=new Map();let lastErr=null,total=null;
+  const single=kws.length===1, starts=single?(S.pageStarts.get(kws[0])||[first]):null;
+  const seen=new Map();let lastErr=null,total=null,nextStart=null;
   status(`${API.LABEL||'API'}から入荷中…`);
   for(const kw of kws){
+    let off=single&&Number.isFinite(starts[page])?starts[page]:first+page*hits*pages;
+    let done=false;
     for(let p=0;p<pages;p++){
-      const off=start+p*hits;
-      let j;try{j=await apiPage(kw,off,hits);}catch(e){lastErr=e;break;}
-      const raws=j&&j.result&&Array.isArray(j.result.items)?j.result.items:[];
+      let j;try{j=await apiPage(kw,off,hits);}catch(e){lastErr=e;done=true;break;}
+      const res=(j&&j.result)||{};
+      const raws=Array.isArray(res.items)?res.items:[];
       for(const r of raws){const it=apiItem(r,seen.size);if(it&&!seen.has(it.key))seen.set(it.key,it);}
       status(`${API.LABEL||'API'}から入荷中… ${seen.size}本`);
-      const t=Number(j&&j.result&&(j.result.total_count??j.result.totalCount));
-      if(Number.isFinite(t))total=kws.length===1?t:null;
-      if(raws.length<hits||(Number.isFinite(t)&&off-(API.OFFSET_START??1)+hits>=t))break;
+      const t=Number(res.total_count??res.totalCount);
+      if(Number.isFinite(t))total=single?t:null;
+      if('next_offset' in res){ // server.py：続きの位置（null なら結果の終わり）
+        if(res.next_offset==null){done=true;break;}
+        off=Math.max(off+1,Number(res.next_offset)||off+hits);
+      }else{ // モックなど：hits 件ずつ進める
+        off+=hits;
+        if(raws.length<hits||(Number.isFinite(t)&&off-first>=t)){done=true;break;}
+      }
     }
+    nextStart=done?null:off;
   }
+  if(single){const list=S.pageStarts.get(kws[0])||[first];list[page+1]=nextStart;S.pageStarts.set(kws[0],list);}
   S.apiTotal=total;S.apiPageSize=hits*pages;
   if(!seen.size&&lastErr)throw lastErr;
   return [...seen.values()];
@@ -1603,10 +1615,13 @@ async function switchToReal(all,count){
 // 店内の検索・ページ送り：APIを取り直して棚を入れ替える
 function updatePager(){
   const size=S.apiPageSize||1, hasPrev=S.page>0;
-  const hasNext=S.apiTotal!=null?(S.page+1)*size<S.apiTotal:(S.apiCount||0)>=size;
+  // 次の棚があるか：取得したときに分かった「次の開始位置」で判断（null＝結果の終わり）
+  const known=S.source==='api'?(S.pageStarts.get(S.query||'')||[])[S.page+1]:undefined;
+  const hasNext=known!==undefined?known!==null:(S.apiTotal!=null?(S.page+1)*size<S.apiTotal:(S.apiCount||0)>=size);
   $('sPrev').disabled=S.restocking||!hasPrev;$('sNext').disabled=S.restocking||!hasNext;
-  const pages=S.apiTotal!=null?Math.max(1,Math.ceil(S.apiTotal/size)):null;
-  $('sPage').textContent=pages?`${S.page+1} / ${pages}`:`${S.page+1}`;
+  // 総ページ数は除外前の件数からの目安（最後のページまで来たら、そのページ数で確定）
+  const pages=known===null?S.page+1:(S.apiTotal!=null?Math.max(S.page+1,Math.ceil(S.apiTotal/size)):null);
+  $('sPage').textContent=pages?`${S.page+1} / ${known!==undefined&&hasNext?'約':''}${pages}`:`${S.page+1}`;
 }
 async function reloadShelves(keyword,page){
   if(S.restocking)return;

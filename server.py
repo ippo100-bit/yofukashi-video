@@ -4,7 +4,9 @@
 - GET /api/items?keyword=&offset=&hits=&sort=
     DMM API（https://api.dmm.com/affiliate/v3/ItemList）へ中継し、表示に必要な事実データだけを返す。
     api_id は .env の DMM_API_ID から読み、ブラウザには一切出さない。
-    過激・暴力・非同意・未成年を連想させる語を含む作品は、ここで除外する（NG_WORDS）。
+    非同意・違法行為・極端な暴力・未成年を連想させる語を含む作品は、ここで除外する（NG_WORDS）。
+    除外で hits 件に足りなくなったら、続きの offset を追加で取得して補充する（1回あたり最大 UPSTREAM_MAX_REQUESTS 回）。
+    次に読むべき位置を next_offset で返す（結果の終わりなら null）。
 - GET /api/health  … 動作確認（api_id の中身は返さない）
 - GET /api/image-proxy?url=…  … 3D表示用のパッケージ画像の透過中継（CORS対策）
     受け付けるのは https://pics.dmm.co.jp/ と https://p.dmm.co.jp/ の画像だけ（SSRF・オープンプロキシ対策）。
@@ -47,6 +49,9 @@ FIXED_PARAMS = {"site": "FANZA", "service": "digital", "floor": "videoa", "outpu
 SORTS = {"rank", "date", "review", "match", "price", "-price"}
 
 API_TIMEOUT = float(os.getenv("API_TIMEOUT", "15"))
+DMM_MAX_OFFSET = 50000  # DMM API の offset の上限
+# 1回の /api/items で DMM API を呼ぶ最大回数（除外で減った分の補充を含む。無限ループ防止のため 1〜5 に制限）
+UPSTREAM_MAX_REQUESTS = min(5, max(1, int(os.getenv("UPSTREAM_MAX_REQUESTS", "4"))))
 CACHE_TTL = int(os.getenv("CACHE_TTL", "600"))  # 同じ条件の取得結果を使い回す秒数（DMM APIへの負荷を減らす）
 DEFAULT_ORIGINS = "http://localhost:8000,http://127.0.0.1:8000,https://ippo100-bit.github.io"
 ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()]
@@ -63,15 +68,17 @@ HOST = os.getenv("HOST", "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 
 # ---- 除外ワード（タイトル・ジャンル・シリーズ名で判定。表記ゆれ対策に NFKC 正規化・小文字化してから照合） ----
+# 「本当に危険なもの」だけに絞っている。制服・コスプレ・不倫など、成人同士の一般的なシチュエーションは除外しない
 NG_WORDS = [
-    # 暴力・非同意
-    "レイプ", "れいぷ", "強姦", "輪姦", "凌辱", "陵辱", "強制", "無理やり", "無理矢理", "暴行", "暴力", "虐待", "拷問",
-    "監禁", "拘束", "拉致", "誘拐", "脅迫", "鬼畜", "辱め", "痴漢", "盗撮", "隠し撮り", "のぞき", "覗き",
-    "催眠", "洗脳", "睡眠", "昏睡", "泥酔", "酩酊", "媚薬", "クスリ", "夜這い", "寝込み", "犯され", "犯す",
-    "寝取", "ntr", "奴隷", "肉便器", "首絞め", "窒息", "スカトロ", "嘔吐", "近親", "相姦",
-    # 未成年を連想させるもの
-    "ロリ", "少女", "幼", "児童", "子供", "こども", "未成年", "女子校生", "女子高生", "女子高", "女子中", "中学", "小学",
-    "jk", "jc", "制服", "学生服", "スクール水着", "ランドセル", "園児", "ミニ系",
+    # 非同意（同意のない性行為）
+    "レイプ", "れいぷ", "強姦", "輪姦", "凌辱", "陵辱", "強制", "無理やり", "無理矢理", "犯され", "犯す",
+    "夜這い", "寝込み", "睡眠", "昏睡", "泥酔", "酩酊", "催眠", "洗脳", "媚薬", "クスリ",
+    # 現実では違法な行為（痴漢・盗撮・拉致監禁など）
+    "痴漢", "盗撮", "隠し撮り", "のぞき", "覗き", "拉致", "誘拐", "監禁", "脅迫",
+    # 極端な暴力
+    "暴行", "暴力", "虐待", "拷問", "鬼畜", "首絞め", "窒息",
+    # 未成年を連想させるもの（出演者が成人でも、未成年として描く作品は除外）
+    "ロリ", "少女", "幼女", "幼児", "児童", "未成年", "小学", "中学", "女子校生", "女子高生", "jk", "jc", "ランドセル", "園児",
 ]
 NG_WORDS += [w.strip() for w in os.getenv("NG_WORDS_EXTRA", "").split(",") if w.strip()]
 NG_WORDS = [unicodedata.normalize("NFKC", w).lower() for w in NG_WORDS]
@@ -157,6 +164,36 @@ async def on_validation_error(request: Request, exc: RequestValidationError):
 _cache: dict = {}
 
 
+class UpstreamError(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+async def dmm_item_list(client: httpx.AsyncClient, keyword: str, offset: int, hits: int, sort: str) -> dict:
+    """DMM API を1回呼んで result を返す。失敗したら UpstreamError（api_id はメッセージに出さない）"""
+    params = {"api_id": DMM_API_ID, "affiliate_id": DMM_AFFILIATE_ID, **FIXED_PARAMS, "hits": hits, "offset": offset, "sort": sort}
+    if keyword:
+        params["keyword"] = keyword
+    try:
+        r = await client.get(DMM_ENDPOINT, params=params)
+    except httpx.TimeoutException:
+        raise UpstreamError(504, "upstream_timeout", "DMM API の応答がタイムアウトしました")
+    except httpx.HTTPError:
+        # 例外メッセージには api_id 入りのURLが含まれることがあるので、そのまま返さない
+        raise UpstreamError(502, "upstream_unreachable", "DMM API に接続できませんでした")
+    try:
+        data = r.json()
+    except ValueError:
+        raise UpstreamError(502, "upstream_bad_response", f"DMM API の応答を読めませんでした（HTTP {r.status_code}）")
+    result = data.get("result") if isinstance(data, dict) else None
+    if r.status_code != 200 or not isinstance(result, dict) or str(result.get("status", "200")) != "200":
+        msg = result.get("message") if isinstance(result, dict) else None
+        msg = str(msg)[:200].replace(DMM_API_ID, "***") if msg else ""
+        raise UpstreamError(502, "upstream_error", f"DMM API がエラーを返しました（HTTP {r.status_code}）{(' ' + msg) if msg else ''}")
+    return result
+
+
 @app.get("/api/items")
 async def items(
     keyword: str = Query("", max_length=60),
@@ -170,45 +207,66 @@ async def items(
         return error(400, "bad_request", "sort の値が正しくありません")
     keyword = keyword.strip()
     if keyword and is_ng(keyword):  # 除外ワードでの検索には何も返さない
-        return {"result": {"status": 200, "result_count": 0, "total_count": 0, "first_position": offset, "items": [], "filtered": 0}}
+        return {"result": {"status": 200, "result_count": 0, "total_count": 0, "first_position": offset, "next_offset": None, "items": [], "filtered": 0}}
 
     key = (keyword, offset, hits, sort)
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < CACHE_TTL:
         return hit[1]
 
-    params = {"api_id": DMM_API_ID, "affiliate_id": DMM_AFFILIATE_ID, **FIXED_PARAMS, "hits": hits, "offset": offset, "sort": sort}
-    if keyword:
-        params["keyword"] = keyword
-    try:
-        async with httpx.AsyncClient(timeout=API_TIMEOUT) as client:
-            r = await client.get(DMM_ENDPOINT, params=params)
-    except httpx.TimeoutException:
-        return error(504, "upstream_timeout", "DMM API の応答がタイムアウトしました")
-    except httpx.HTTPError:
-        # 例外メッセージには api_id 入りのURLが含まれることがあるので、そのまま返さない
-        return error(502, "upstream_unreachable", "DMM API に接続できませんでした")
-    try:
-        data = r.json()
-    except ValueError:
-        return error(502, "upstream_bad_response", f"DMM API の応答を読めませんでした（HTTP {r.status_code}）")
-    result = data.get("result") if isinstance(data, dict) else None
-    if r.status_code != 200 or not isinstance(result, dict) or str(result.get("status", "200")) != "200":
-        msg = result.get("message") if isinstance(result, dict) else None
-        msg = str(msg)[:200].replace(DMM_API_ID, "***") if msg else ""
-        return error(502, "upstream_error", f"DMM API がエラーを返しました（HTTP {r.status_code}）{(' ' + msg) if msg else ''}")
+    # 除外で hits 件に足りなければ、続きの offset を追加で取得して補充する（最大 UPSTREAM_MAX_REQUESTS 回）
+    kept, seen = [], set()
+    filtered = scanned = calls = 0
+    cur, next_offset, total, exhausted, partial = offset, offset, 0, False, False
+    async with httpx.AsyncClient(timeout=API_TIMEOUT) as client:
+        while len(kept) < hits and calls < UPSTREAM_MAX_REQUESTS and cur <= DMM_MAX_OFFSET:
+            try:
+                result = await dmm_item_list(client, keyword, cur, hits, sort)
+            except UpstreamError as e:
+                if calls == 0:
+                    return error(e.status, e.code, e.message)
+                partial = True  # 補充の途中で失敗したら、そこまでに集まった分を返す
+                break
+            calls += 1
+            total = int(result.get("total_count") or 0)
+            raw = result.get("items") or []
+            first = int(result.get("first_position") or cur)
+            next_offset = first
+            for r in raw:
+                next_offset += 1  # この位置までは読んだ（次はここから）
+                scanned += 1
+                x = slim(r)
+                if not x:
+                    continue
+                if blocked(x):
+                    filtered += 1
+                    continue
+                if x["content_id"] and x["content_id"] in seen:
+                    continue
+                seen.add(x["content_id"])
+                kept.append(x)
+                if len(kept) >= hits:
+                    break
+            read_all = next_offset == first + len(raw)
+            if read_all and (len(raw) < hits or next_offset > total):
+                exhausted = True  # DMM API の結果の終わりまで読んだ
+                break
+            cur = next_offset
 
-    raw = result.get("items") or []
-    slimmed = [x for x in (slim(i) for i in raw) if x]
-    kept = [x for x in slimmed if not blocked(x)]
     body = {"result": {
         "status": 200,
         "result_count": len(kept),
-        "total_count": int(result.get("total_count") or 0),
-        "first_position": int(result.get("first_position") or offset),
+        "total_count": total,                 # DMM API 上の件数（除外前）
+        "first_position": offset,
+        "next_offset": None if exhausted or next_offset > DMM_MAX_OFFSET else next_offset,
         "items": kept,
-        "filtered": len(slimmed) - len(kept),
+        "filtered": filtered,                 # 除外した件数
+        "scanned": scanned,                   # 読んだ件数
+        "upstream_requests": calls,           # DMM API を呼んだ回数
+        "partial": partial,
     }}
+    if partial:
+        return body  # 途中で失敗した結果はキャッシュしない
     _cache[key] = (time.time(), body)
     if len(_cache) > 300:  # 古いものから捨てる
         for k in sorted(_cache, key=lambda k: _cache[k][0])[:100]:
