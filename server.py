@@ -218,6 +218,12 @@ def blocked(item: dict) -> bool:
     return any(is_ng(p) for p in parts)
 
 
+def tail_excluded(raw_item: dict, seen: set) -> bool:
+    """棚に出さない作品か（データ不足・NG・取得済みと重複）"""
+    x = slim(raw_item)
+    return not x or blocked(x) or bool(x["content_id"] and x["content_id"] in seen)
+
+
 app = FastAPI(title="夜更かしビデオ API中継", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     CORSMiddleware,
@@ -306,7 +312,7 @@ async def items(
             raw = result.get("items") or []
             first = int(result.get("first_position") or cur)
             next_offset = first
-            for r in raw:
+            for i, r in enumerate(raw):
                 position = next_offset   # DMM API の並び順での位置（人気順なら順位）
                 next_offset += 1  # この位置までは読んだ（次はここから）
                 scanned += 1
@@ -322,6 +328,13 @@ async def items(
                 seen.add(x["content_id"])
                 kept.append(x)
                 if len(kept) >= hits:
+                    # 必要数に達した。読んだのが最後のページで、残りが全部除外対象なら「結果の終わり」とする
+                    # （次の要求が空になり、「次の棚」が押せるのに何も無い、ということを防ぐ）
+                    last_page = len(raw) < hits or first + len(raw) > total
+                    if last_page and all(tail_excluded(t, seen) for t in raw[i + 1:]):
+                        filtered += sum(1 for t in raw[i + 1:] if (y := slim(t)) and blocked(y))
+                        scanned += len(raw) - (i + 1)
+                        next_offset = first + len(raw)
                     break
             read_all = next_offset == first + len(raw)
             if read_all and (len(raw) < hits or next_offset > total):
