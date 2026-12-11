@@ -178,6 +178,19 @@
     <p class="scredit">Powered by <a href="https://affiliate.dmm.com/api/">FANZA Webサービス</a></p>
   </div>
 </div>
+<!-- 開店前（のれんをくぐってから、最初の棚が並ぶまで）：暗い店内にスポットライト、ケースは #pvc に描く
+     重なり順：入口（#start）→ この画面 → ケース（#pvc）→ PR表記・クレジット（#prbar） -->
+<div id="ld" class="hidden">
+  <canvas id="ldDust" aria-hidden="true"></canvas>
+  <div class="ld-light" aria-hidden="true"></div>
+  <div class="ld-rank" id="ldRank"></div>
+  <div class="ld-prog" role="status" aria-live="polite">
+    <div class="ld-ptxt" id="ldPct">棚に陳列中 0%</div>
+    <div class="ld-bar"><i id="ldBar"></i></div>
+    <div class="ld-slow hidden" id="ldSlow">店舗の準備をしています（初回は少しお時間がかかります）</div>
+  </div>
+  <p class="ld-tip" id="ldTip"></p>
+</div>
 <div id="loading" class="hidden"><span>入荷中…</span><small>ちょっと待ってて</small></div>
 <div id="nohit" class="hidden" role="status"><div class="sign"><b id="nohitStamp">貸出中</b><p id="nohitText"></p></div></div>
 

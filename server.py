@@ -504,6 +504,22 @@ async def image_proxy(url: str = Query(..., max_length=2048)):
     return StreamingResponse(body(), status_code=200, media_type=ctype, headers=headers, background=BackgroundTask(r.aclose))
 
 
+# 3D店舗の最初の棚（ビデオ・人気順の最初の100件）。店舗の最初の要求と同じ条件にして、同じキャッシュを使う
+WARM_PARAMS = {"keyword": "", "offset": 1, "hits": 100, "sort": "rank", "period": "", "floor": "videoa"}
+_warm_lock = asyncio.Lock()
+
+
+@app.get("/api/warm")
+async def warm():
+    """トップページの年齢確認を表示している間に呼ぶ：スリープ中のサーバーを起こし、店舗の最初の棚をサーバー側で
+    取得・キャッシュしておく。作品データはブラウザに返さない（年齢確認の前に作品の情報を送らないため）"""
+    if not DMM_API_ID:
+        return {"ok": False, "configured": False}
+    async with _warm_lock:  # 同時に何回呼ばれても、DMM API への取得は1回（2回目以降はキャッシュ）
+        r = await items(**WARM_PARAMS)
+    return {"ok": isinstance(r, dict) and "result" in r}
+
+
 @app.get("/api/health")
 async def health():
     return {"ok": True, "configured": bool(DMM_API_ID), "affiliate_id": DMM_AFFILIATE_ID, "image_proxy": ENABLE_IMAGE_PROXY}

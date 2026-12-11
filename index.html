@@ -862,5 +862,19 @@
     });
   })();
 </script>
+<!-- 3D店舗のサーバーを先に起こしておく（Render の無料枠はスリープからの起動に時間がかかるため）。
+     /api/warm はサーバー側で最初の棚を取得・キャッシュするだけで、作品データはこのページに返さない（年齢確認の前に作品情報を受け取らない） -->
+<script src="store/config.js"></script>
+<script>
+  (function () {
+    try {
+      var cfg = window.APP_CONFIG, ep = cfg && cfg.API && cfg.API.PROXY_ENDPOINT;
+      if (!ep || cfg.USE_MOCK !== false) return;
+      var url = ep.replace(/\/api\/items$/, "/api/warm");
+      if (url === ep || typeof fetch !== "function") return;
+      fetch(url, { mode: "cors", credentials: "omit", cache: "no-store" }).catch(function () {});
+    } catch (err) { /* 起こせなくても、店舗を開いたときに改めて取得する */ }
+  })();
+</script>
 </body>
 </html>

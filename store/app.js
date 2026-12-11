@@ -48,7 +48,7 @@ const store=(()=>{const mem={};return{
 const S = {
   phase:'start',
   mode:store.get('rva_mode',(window.APP_CONFIG&&window.APP_CONFIG.DEFAULT_MODE)||'auto'),
-  items:[], faces:[], catalog:[], source:'offline', loadPromise:null, modal:false, query:'', page:0, apiTotal:null, apiPageSize:0, pageStarts:new Map(), mode:{id:'rank',floor:''},
+  items:[], faces:[], catalog:[], source:'offline', loadPromise:null, modal:false, query:'', page:0, apiTotal:null, apiPageSize:0, pageStarts:new Map(), mode:{id:'rank',floor:'videoa'},
   span:1, viewStack:[], fillToken:0, slotTotal:0, slotNeed:0, faceShare:0, // 表示中の棚＝ page から span ページ分（追加入荷で増える）
 };
 // --- POP storage ---
@@ -403,6 +403,7 @@ function resize(){
 let mainDirty=true;
 const DEBUG=/[?&]debug/.test(location.search)?(window.__yv={n:0,tp:(x,z,yaw,pitch=-0.1)=>{P.x=x;P.z=z;P.yaw=yaw;P.pitch=pitch;},stats:()=>({atlases:atlases.map(a=>a.kind+':'+a.n),onShelf:S.onShelf,items:S.items.length,queue:paintQueue.length,slots:slotQueue.size}),
   state:()=>S,tex:()=>texStat,pv:()=>pv,cam:()=>camera,
+  ld:()=>ld?{phase:ld.phase,p:ld.p,yaw:ld.yaw,tilt:ld.tilt,vy:ld.vy,vt:ld.vt,drag:!!ld.drag,item:ld.item&&ld.item.key,rankNo:ld.item?ld.item.rankNo:null,swapped:ld.swapped,w:ld.w,h:ld.h,mats:(Array.isArray(ld.mesh.material)?ld.mesh.material:[ld.mesh.material]).map(m=>m.type+(m.map&&m.map.image?':'+m.map.image.width+'x'+m.map.image.height:''))}:null,ldLast:()=>ldLast,ldMesh:()=>ld&&ld.mesh,
   layout:()=>S.faces.filter(f=>f.rows).map(f=>{const inv=new THREE.Matrix4().copy(f.group.matrixWorld).invert();if(!CASE_GEO.boundingBox)CASE_GEO.computeBoundingBox();const bb=CASE_GEO.boundingBox;return {label:f.label,kind:f.kind,len:f.len,rows:f.rows.map(r=>({y:r.y,w:r.w,cases:r.seq.map(s=>{if(!s.ref)return {empty:true,face:s.face};const m=new THREE.Matrix4().multiplyMatrices(inv,s.ref.matrix);let x0=1e9,x1=-1e9;for(const x of [bb.min.x,bb.max.x])for(const y of [bb.min.y,bb.max.y])for(const z of [bb.min.z,bb.max.z]){const v=new THREE.Vector3(x,y,z).applyMatrix4(m);x0=Math.min(x0,v.x);x1=Math.max(x1,v.x);}return {face:s.face,key:s.it.key,dup:!!s.dup,fslot:!!s.it._fslot,sslot:!!s.it._slot,x0,x1};})}))};}),plates:()=>plateInfo.map(p=>({...p})),pvr:()=>pvRenderer,pvs:()=>pvScene,
   slotPx:(key,kind)=>{const it=S.items.find(i=>i.key===key);const sl=it&&(kind==='face'?it._fslot:it._slot);if(!sl)return null;const {x,y}=sl.a.pos(sl.idx);return [...sl.a.x.getImageData((x+sl.a.w/2)|0,(y+sl.a.h/2)|0,1,1).data];},pick:k=>{const it=S.items.find(i=>i.key===k);if(it)openPreview(it,null);},
   pkg:()=>{let total=0,plain=0;const seen=new Set();scene.traverse(o=>{if(!o.isMesh||!o.visible)return;for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m&&m.userData.pkg&&!seen.has(m)){seen.add(m);total++;if(m.map===PLAIN_TEX)plain++;}});return {total,plain,swapping:!!plainSwap,blur:canvas.classList.contains('bgblur')};}}):null; // ?debug のときだけ（動作確認用）
@@ -531,13 +532,20 @@ UNIT_X.forEach((X,ui)=>{
   FACE_DEFS.push({unit:ui,side:-1,pos:new THREE.Vector3(X-0.04,0,UNIT_ZC),rotY:-Math.PI/2});
   FACE_DEFS.push({unit:ui,side:1,pos:new THREE.Vector3(X+0.04,0,UNIT_ZC),rotY:Math.PI/2});
 });
+// 奥の棚の吊り下げ札：人気順のときは「人気ランキング」、それ以外は「今月で返却」
+let backPlate=null, backPlateRank=false;
+function setBackPlate(rank){
+  if(!backPlate||rank===backPlateRank)return;backPlateRank=rank;
+  const a=rank?{n:'人気ランキング',e:'RANKING',c:'#f6c945'}:{n:'今月で返却',e:'LEAVING THIS MONTH',c:'#ff8787'};
+  const fm=backPlate.material[4],t=toTex(plateCanvas(a));fm.map.dispose();fm.map=t;fm.emissiveMap=t;fm.needsUpdate=true;mainDirty=true;
+}
 function buildPlates(){
 FACE_DEFS.forEach((f,i)=>{
   const a=AISLES[i]; f.aisle=a.k;
   const px=f.pos.x+f.side*0.6;
   hangingPlate(a,px,UNIT_Z1+0.25,2.82);
 });
-hangingPlate({n:'今月で返却',e:'LEAVING THIS MONTH',c:'#ff8787'},BACK_SHELF_X-1.2,ROOM.z0+1.3,2.82,0.72);
+backPlate=hangingPlate({n:'今月で返却',e:'LEAVING THIS MONTH',c:'#ff8787'},BACK_SHELF_X-1.2,ROOM.z0+1.3,2.82,0.72);
 hangingPlate({n:'店長おすすめ',e:"MANAGER'S PICKS",c:'#ffb547'},TABLE.x,TABLE.z,2.82,0.72);
   const g=new THREE.TorusGeometry(0.011,0.0028,4,8);
   const im=new THREE.InstancedMesh(g,lam('#9aa0ad'),chainLinks.length);
@@ -1103,7 +1111,7 @@ function pumpTiny(now){
   for(const it of S.items){if(it._img||it._tinyTried||!it.posterSmall||!it._pos||!(it._fslot||it._slot))continue;cand.push([(it._pos.x-cx)**2+(it._pos.z-cz)**2,it]);}
   cand.sort((a,b)=>a[0]-b[0]);
   for(const [,it] of cand.slice(0,8-tinyActive)){it._tinyTried=true;tinyActive++;
-    loadImg(it.posterSmall,SHELF_IMG_W).then(img=>{tinyActive--;if(img)applyShelfImg(it,img);});}
+    loadImg(it.posterSmall,SHELF_IMG_W).then(img=>{tinyActive--;it._tinyDone=true;if(img)applyShelfImg(it,img);});}
 }
 // ジャケット画像（APIの画像URL）
 const imgCache=new Map(), IMG_CACHE_MAX=500;
@@ -1196,13 +1204,24 @@ function planShelf(def,bag){return {...def,rows:ROW_Y.slice(0,def.rows).map(y=>p
 // 作品を入れる順番：表紙向きの枠（目線の段→上→下→最上段、左から）→ 側面向きの枠
 function slotOrder(sh){const all=sh.rows.flatMap(r=>r.seq);return [...all.filter(s=>s.face),...all.filter(s=>!s.face)];}
 // 割り当て：①ジャンルの棚 ②あふれた分は壁の棚 ③返却棚 ④空き枠は、まだ並んでいない作品 → 取得済みの作品をもう1本ずつ（循環）で全部埋める
+const RANK_ROW_PRI=[1.38,0.78,1.98,0.18]; // 目の高さの段から
+function rankSlotOrder(sh){
+  const aisleX=-sh.pos.x; // 棚の中での、入口の通路（x=0）の位置
+  const rowPri=r=>{const i=RANK_ROW_PRI.indexOf(r.y);return i<0?9:i;};
+  const rows=[...sh.rows].sort((a,b)=>rowPri(a)-rowPri(b));
+  const near=(a,b)=>Math.abs(a.cx-aisleX)-Math.abs(b.cx-aisleX);
+  const faces=rows.flatMap(r=>r.seq.filter(s=>s.face).sort(near)), spines=rows.flatMap(r=>r.seq.filter(s=>!s.face).sort(near));
+  return [...faces,...spines];
+}
 function assignShelves(shelves,data){
   const byPri=(a,b)=>itemPri(b)-itemPri(a)||(a.key<b.key?-1:1);
   const placed=new Set(),overflow={};
   const put=(sh,list)=>{const slots=slotOrder(sh);let i=0;for(const it of list){if(i>=slots.length)break;slots[i++].it=it;placed.add(it);}return list.slice(i);};
   for(const sh of shelves.filter(s=>s.kind==='gondola'))overflow[sh.aisle]=put(sh,[...(data.byAisle[sh.aisle]||[])].sort(byPri));
   for(const sh of shelves.filter(s=>s.kind==='wall'))put(sh,sh.from.flatMap(k=>overflow[k]||[]).filter(it=>!placed.has(it)).sort(byPri));
-  const back=shelves.find(s=>s.kind==='back');if(back)put(back,data.back);
+  const back=shelves.find(s=>s.kind==='back');
+  if(back&&data.backRank){const slots=rankSlotOrder(back);data.back.forEach((it,i)=>{if(i<slots.length){slots[i].it=it;placed.add(it);}});}
+  else if(back)put(back,data.back);
   const all=[...data.all].sort(byPri), spare=all.filter(it=>!placed.has(it));
   let si=0,ci=0,bi=0;
   for(const sh of shelves){
@@ -1412,7 +1431,8 @@ function buildStore(data){
   const bag=orientationBag(seededRandom(hashStr(`${pageKey(S.query)}#${S.page}`)));
   const shelves=FACE_DEFS.map((f,i)=>{const a=AISLES[i];return planShelf({kind:'gondola',aisle:a.k,pos:f.pos,rotY:f.rotY,len:UNIT_L,label:a.n,color:a.c,rows:4},bag);});
   for(const w of WALL_FACES)shelves.push(planShelf({kind:'wall',from:w.from,pos:w.pos,rotY:w.rotY,len:w.len,label:w.label,color:w.color,rows:4},bag)); // ゴンドラに並びきらない分・空き埋め用の壁の棚
-  shelves.push(planShelf({kind:'back',pos:new THREE.Vector3(BACK_SHELF_X,0,ROOM.z0+0.06),rotY:0,len:BACK_WALL_L,label:data.backLabel,color:'#ff8787',rows:3},bag));
+  shelves.push(planShelf({kind:'back',pos:new THREE.Vector3(BACK_SHELF_X,0,ROOM.z0+0.06),rotY:0,len:BACK_WALL_L,label:data.backLabel,color:data.backRank?'#f6c945':'#ff8787',rows:3},bag));
+  setBackPlate(!!data.backRank);
   assignShelves(shelves,data);
   for(const sh of shelves)buildFace(sh);
   const slots=shelves.flatMap(sh=>sh.rows.flatMap(r=>r.seq));
@@ -1484,6 +1504,9 @@ function organize(all,selected){
   const vis=all;
   const byAisle={};
   for(const it of vis)(byAisle[it.aisle] ||= []).push(it);
+  // 人気順のときは、奥の棚（入口から正面に見える壁の棚）を「人気ランキング」棚にして、上位の作品を順位順に並べる
+  const ranked=curMode().rank?vis.filter(i=>i.rankNo!=null).sort((a,b)=>a.rankNo-b.rankNo):[];
+  if(ranked.length)return {all:vis,byAisle,back:ranked.slice(0,60),backLabel:'人気ランキング',backRank:true};
   return {all:vis,byAisle,back:vis.filter(i=>i.leaving).sort((a,b)=>itemPri(b)-itemPri(a)).slice(0,90),backLabel:'今月で返却'};
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -1578,7 +1601,7 @@ function apiItem(r,rank){
 // 棚1ページ分（HITS×PAGES件）を取得する。サーバーが返す next_offset（除外で補充した分を読み進めた位置）から続きを読むので、ページ同士で作品が重ならない
 // 各ページの開始位置はキーワードごとに覚えておき、「前の棚」「次の棚」で使う
 async function loadApi(status,opt={}){
-  const hits=Math.max(1,API.HITS||100),pages=Math.max(1,API.PAGES||1),first=API.OFFSET_START??1;
+  const hits=Math.max(1,API.HITS||100),pages=Math.max(1,opt.pages||API.PAGES||1),first=API.OFFSET_START??1;
   const page=Math.max(0,opt.page||0);
   const kws=opt.keyword?[opt.keyword]:(Array.isArray(API.KEYWORDS)&&API.KEYWORDS.length?API.KEYWORDS:['']);
   const single=kws.length===1, starts=single?(S.pageStarts.get(pageKey(kws[0]))||[first]):null;
@@ -1672,6 +1695,11 @@ async function loadStock(){
 }
 async function loadRealStock(){
   const tries=Math.max(1,API.RETRIES||1);
+  // 最初の応答に3秒以上かかるとき（Render がスリープから起動中など）は、開店前の画面に控えめな注記を出す
+  S.slow=false;const slowT=setTimeout(()=>{S.slow=true;},3000);
+  try{return await loadRealStockInner(tries);}finally{clearTimeout(slowT);S.slow=false;}
+}
+async function loadRealStockInner(tries){
   for(let k=1;k<=tries;k++){
     try{
       const got=await loadApi(t=>setStock('waiting',t),{keyword:'',page:0});
@@ -1688,7 +1716,7 @@ async function loadRealStock(){
   }
   S.waiting=false;setStock('sample',S.stockError);updateBadge();
 }
-const waitNoPreview=async()=>{while(pv||S.restocking||$('enter').disabled)await sleep(300);};
+const waitNoPreview=async()=>{while(pv||S.restocking||$('enter').disabled||(ld&&ld.phase==='fly'))await sleep(300);};
 async function switchToReal(all,count){
   await waitNoPreview(); // 手に取っている最中・棚の入れ替え中は待つ
   const inStore=S.phase==='store';
@@ -1700,28 +1728,38 @@ async function switchToReal(all,count){
   if(inStore)showHint(`作品データが届きました。棚を実際の作品（${all.length}本）に入れ替えました`,4500);
   fillMoreStock();
 }
-// 追加入荷：棚の枠（S.slotNeed）にまだ余裕があれば、次のページ（next_offset の続き）を裏で順に取得して棚に並べる
-const FILL_MAX_LOADS=3; // 1回の表示で追加取得する最大回数（1回＝HITS×PAGES件）
+// 追加入荷：棚の枠（S.slotNeed）にまだ余裕があれば、次のページ（next_offset の続き）を裏で順に取得し、
+// 集まった分をまとめて1回だけ棚に並べる（何度も作り直してカクつかないように。手に取っている間・開店演出の間は待ち、ブラウザが空いた瞬間に）
+const FILL_MAX_LOADS=3; // 1回の表示で追加取得する最大回数（1回＝HITS×FILL_PAGES件）
+const idleTick=()=>new Promise(r=>typeof requestIdleCallback==='function'?requestIdleCallback(()=>r(),{timeout:1500}):setTimeout(r,60));
 async function fillMoreStock(){
-  const token=++S.fillToken;
+  const token=++S.fillToken, have=new Set(S.catalog.map(i=>i.key)), fresh=[];
+  let span=S.span;
   for(let n=0;n<FILL_MAX_LOADS;n++){
-    if(token!==S.fillToken||S.source!=='api'||S.catalog.length>=S.slotNeed)return;
-    const p=S.page+S.span;
-    if((S.pageStarts.get(pageKey(S.query))||[])[p]===null)return; // 結果の終わり
-    let got;try{got=await loadApi(()=>{},{keyword:S.query,page:p});}catch{return;}
+    if(token!==S.fillToken||S.source!=='api')return;
+    if(S.catalog.length+fresh.length>=S.slotNeed)break;
+    const p=S.page+span;
+    if((S.pageStarts.get(pageKey(S.query))||[])[p]===null)break; // 結果の終わり
+    let got;try{got=await loadApi(()=>{},{keyword:S.query,page:p,pages:Math.max(1,API.FILL_PAGES||API.PAGES||1)});}catch{break;}
     if(token!==S.fillToken)return;
-    const have=new Set(S.catalog.map(i=>i.key)), fresh=prepare(got.filter(i=>!have.has(i.key)));
-    S.span++;
-    if(fresh.length){
-      S.catalog=S.catalog.concat(fresh);S.apiCount=S.catalog.length;S.stats=countKinds(S.catalog);
-      while(pv&&token===S.fillToken)await sleep(300); // 手に取っている間は入れ替えない
-      if(token!==S.fillToken)return;
-      await rebuildStore(organize(S.catalog));
-      updateBadge();if(!S.waiting)setStock(); // 店内の表示と入口の「本日の入荷 N本」を更新
-      if(S.phase==='store')showHint(`追加入荷：${fresh.length}本を棚に並べました（入荷 ${S.catalog.length}本）`,2500);
-    }
-    updatePager();
+    span++;
+    for(const it of prepare(got.filter(i=>!have.has(i.key)))){have.add(it.key);fresh.push(it);}
   }
+  for(;;){ // 手に取っていない・開店演出中でない・ブラウザが空いている瞬間まで待つ
+    while(token===S.fillToken&&(pv||S.restocking||loaderBusy()))await sleep(300);
+    if(token!==S.fillToken)return;
+    await idleTick();
+    if(token!==S.fillToken)return;
+    if(!pv&&!S.restocking&&!loaderBusy())break;
+  }
+  S.span=span;
+  if(fresh.length){
+    S.catalog=S.catalog.concat(fresh);S.apiCount=S.catalog.length;S.stats=countKinds(S.catalog);
+    await rebuildStore(organize(S.catalog));
+    updateBadge();if(!S.waiting)setStock(); // 店内の表示と入口の「本日の入荷 N本」を更新
+    if(S.phase==='store')showHint(`追加入荷：${fresh.length}本を棚に並べました（入荷 ${S.catalog.length}本）`,2500);
+  }
+  updatePager();
 }
 // 店内の検索・ページ送り：APIを取り直して棚を入れ替える
 function updatePager(){
@@ -1777,23 +1815,15 @@ document.querySelectorAll('#cornerbar [data-floor]').forEach(b=>b.onclick=()=>se
 // 検索欄に入力中は WASD などの移動キーを無効にする
 $('sq').addEventListener('keydown',e=>e.stopPropagation());
 $('enter').onclick=async()=>{
+  if(ld)return;
   const st=t=>{$('status').textContent=t;};
   $('enter').disabled=true;
   try{
     if(S.loadPromise){st('棚の準備を待っています…');await S.loadPromise;}
     if(!S.catalog.length){st(`作品を取得できませんでした（${S.stockError||'0件'}）。config.js / .env の設定を確認してください`);return;}
-    const data=organize(S.catalog);
-    $('loading').classList.remove('hidden');
-    await rebuildStore(data);
-    updateBadge();
-    P.x=0;P.z=4.3;P.yaw=0;P.pitch=-0.06;guide=null;
-    S.phase='store';
-    $('noren').classList.add('pass');setTimeout(()=>$('noren').classList.add('hidden'),1200);
-    $('start').classList.add('fade');setTimeout(()=>$('start').classList.add('hidden'),500);
-    $('loading').classList.add('hidden');st('');
-    ['hud','dock','cross'].forEach(id=>$(id).classList.remove('hidden'));
-    showHint(isTouch?'左下をなぞって移動 ／ 右側ドラッグで見回す ／ ケースをタップ':'WASD・矢印で移動 ／ ドラッグで見回す ／ クリックで手に取る');
-    initQuick();
+    if(!S.items.length)await rebuildStore(organize(S.catalog));
+    st('');
+    startLoader(); // 最初の棚が並ぶまで、開店前の画面（1位のケース）を見せる
   }finally{$('enter').disabled=false;}
 };
 $('bExit').onclick=()=>{
@@ -1853,7 +1883,7 @@ const ray=new THREE.Raycaster();
 const hoverSpot=new THREE.SpotLight('#ffe9c4',0,3.4,0.34,0.65,1.1);scene.add(hoverSpot,hoverSpot.target);
 let spotTarget=0,hoverT=0;
 function hoverAt(x,y,force){
-  if(S.phase!=='store'||pv)return;const now=performance.now();if(!force&&now-hoverT<60)return;hoverT=now;
+  if(S.phase!=='store'||pv||ld)return;const now=performance.now();if(!force&&now-hoverT<60)return;hoverT=now;
   ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,-(y/innerHeight)*2+1),camera);
   const hit=ray.intersectObjects(caseMeshes,false)[0];
   if(hit&&hit.distance<6.5){const p=hit.point;hoverSpot.target.position.copy(p);hoverSpot.position.copy(p).addScaledVector(ray.ray.direction,-1.1);hoverSpot.position.y+=0.75;
@@ -1887,6 +1917,7 @@ function nightInfo(d=new Date()){
 function renderNight(){const n=nightInfo();$('nightMsg').textContent=n.msg;const b=$('nightBadge');b.textContent=n.badge;b.classList.toggle('hidden',!n.late);}
 renderNight();setInterval(renderNight,60000);
 function tap(x,y){
+  if(ld)return; // 開店の演出中は手に取らない
   hoverAt(x,y,true);
   ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,-(y/innerHeight)*2+1),camera);
   const hit=ray.intersectObjects([...caseMeshes,...popMeshes,...clickables],false)[0];
@@ -2461,6 +2492,254 @@ function observeThumbs(){
 $('lgrid').onclick=e=>{const b=e.target.closest('.lcard');if(!b)return;const it=S.items.find(i=>i.key===b.dataset.key);if(it){closeList();openPreview(it,null);}};
 
 /* =====================================================================
+   9b. 開店前のローディング（のれんをくぐってから、最初の棚が並ぶまで）
+   暗い店内に上からの控えめなスポットライト。黒いケースが緩急をつけて回り、ランキング1位のデータが届くと
+   展開図のジャケット（加工なし）に貼り替わる。ドラッグで自由に回せて、離すと慣性でゆっくり減速する。
+   準備ができたら、ケースは奥のランキング棚の1位の枠へ飛んで収まり、そのまま店内の操作が始まる
+   ===================================================================== */
+const LD_TIPS=[
+  'ドラッグでケースを回転させ、パッケージの裏面まで確認できます',
+  '右上の検索窓から出演女優名やジャンルで棚を入れ替えられます',
+  '気になるケースをクリックすると、サンプル動画や詳細をチェックできます',
+  'WASD / 矢印キー、または画面ドラッグで店内を歩けます',
+];
+const LD_MIN_MS=1200, LD_MAX_MS=60000, LD_IMG_MS=5000, LD_FLY_MS=1150;
+const LD_REDUCED=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LD_FLOOR_NAME={'':'総合',videoa:'ビデオ',videoc:'素人',anime:'アニメ'};
+function cubicBezier(x1,y1,x2,y2){
+  const cx=3*x1,bx=3*(x2-x1)-cx,ax=1-cx-bx,cy=3*y1,by=3*(y2-y1)-cy,ay=1-cy-by;
+  const sx=t=>((ax*t+bx)*t+cx)*t, sy=t=>((ay*t+by)*t+cy)*t, dsx=t=>(3*ax*t+2*bx)*t+cx;
+  return x=>{if(x<=0)return 0;if(x>=1)return 1;let t=x;for(let i=0;i<8;i++){const e=sx(t)-x,d=dsx(t);if(Math.abs(e)<1e-5||Math.abs(d)<1e-6)break;t-=e/d;}return sy(clamp(t,0,1));};
+}
+const LD_EASE=cubicBezier(0.22,1,0.36,1);
+let ld=null, ldLast=null;
+function loaderBusy(){return !!ld;}
+// 照明：電球色の上からの光＋ごく弱い補助光と背面の縁取り（青白い光は使わない）。カメラに付いて動く
+const ldRig=new THREE.Group();ldRig.visible=false;pvScene.add(ldRig);
+{
+  ldRig.add(new THREE.AmbientLight('#fff4e8',0.2));
+  const dl=(c,i,pos)=>{const l=new THREE.DirectionalLight(c,i);l.position.set(...pos);const t=new THREE.Object3D();t.position.set(0,0,-1.2);ldRig.add(l,t);l.target=t;};
+  dl('#ffe9cf',2.6,[0.25,2.4,1.0]);   // 上からのスポット
+  dl('#d9dce2',0.3,[-1.6,0.1,0.9]);   // 補助光
+  dl('#fff1e0',0.85,[0.4,1.4,-2.2]);  // 背面の縁取り
+}
+// マットな黒いポリプロピレンのケース：オモテ・ウラは細かいシボと背表紙側のヒンジ溝2本、背表紙は浅いリブ
+let LD_MATS=null;
+function ldBlackMats(){
+  if(LD_MATS)return LD_MATS;
+  const bump=(w,h,f)=>toTex(mkCanvas(w,h,(x,W,H)=>{const id=x.createImageData(W,H),d=id.data;for(let i=0;i<d.length;i+=4){const n=120+((Math.random()*18)|0);d[i]=d[i+1]=d[i+2]=n;d[i+3]=255;}x.putImageData(id,0,0);if(f)f(x,W,H);}));
+  const groove=left=>(x,W,H)=>{for(const u of [0.045,0.078]){const gx=(left?u:1-u)*W;x.fillStyle='#2a2a2a';x.fillRect(gx-1.5,0,3,H);x.fillStyle='#b8b8b8';x.fillRect(gx+1.5,0,1,H);}};
+  const ribs=(x,W,H)=>{for(let y=0;y<H;y+=12){x.fillStyle='#707070';x.fillRect(0,y,W,3);}};
+  const mat=(b,s)=>new THREE.MeshStandardMaterial({color:'#101013',roughness:0.62,metalness:0,bumpMap:b,bumpScale:s});
+  const top=mat(bump(256,48),0.4);
+  LD_MATS=[mat(bump(48,360),0.4),mat(bump(48,360,ribs),0.7),top,top,mat(bump(256,360,groove(true)),1),mat(bump(256,360,groove(false)),1)];
+  return LD_MATS;
+}
+// 開店前の画面で使う素材（黒いケース・ジャケットの面）のシェーダーを先に作っておく。照明の組み合わせも本番と同じにする
+function ldPrecompile(){
+  if(ld)return;
+  const geo=new THREE.BoxGeometry(CW,CH,CD), extra=[new THREE.MeshPhongMaterial({map:pvEdge,shininess:40,specular:new THREE.Color('#222')}),new THREE.MeshBasicMaterial({map:pvEdge})];
+  const meshes=[new THREE.Mesh(geo,ldBlackMats()),...extra.map(m=>new THREE.Mesh(geo,m))];
+  try{pvRig.visible=false;ldRig.visible=true;pvScene.add(...meshes);pvRenderer.compile(pvScene,camera);}
+  catch(e){console.warn('[夜更かしビデオ] 開店前の画面の準備に失敗:',e);}
+  finally{pvScene.remove(...meshes);extra.forEach(m=>m.dispose());geo.dispose();if(!ld){ldRig.visible=false;pvRig.visible=true;}}
+}
+function startLoader(){
+  P.x=0;P.z=4.3;P.yaw=0;P.pitch=-0.06;guide=null; // 入口に立って、奥のランキング棚のほうを向く
+  S.phase='loading';
+  $('noren').classList.add('pass');setTimeout(()=>$('noren').classList.add('hidden'),1200);
+  const el=$('ld');el.classList.remove('hidden','out','grab');void el.offsetWidth;el.classList.add('on');
+  pvRig.visible=false;ldRig.visible=true;
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(CW,CH,CD),ldBlackMats());pvScene.add(mesh);
+  ld={t0:performance.now(),phase:'show',mesh,w:CW,h:CH,d:CD,yaw:-0.7,tilt:0.05,vy:0.3,vt:0,drag:null,item:null,imgReady:false,swapped:false,spinT:0,p:0,tb:0,paint0:0,wave:null};
+  $('ldRank').classList.remove('on');$('ldPct').textContent='棚に陳列中 0%';$('ldBar').style.width='0%';
+  ldDustInit();ldTips(true);
+  mainDirty=true;
+}
+// 店頭のデータ（API）で棚ができているか
+function ldReal(){return S.source==='api'&&S.items.length>0&&S.items[0].src==='api';}
+// いちばん順位の高い作品（人気順でないときは最初の作品）
+function ldRank1(){
+  if(!ldReal())return null;
+  let best=null;for(const it of S.catalog)if(it.src==='api'&&(!best||(it.rankNo??1e9)<(best.rankNo??1e9)))best=it;
+  return best;
+}
+function ldUpdate(_dt,now){
+  const L=ld, dt=Math.min(0.25,Math.max(0,(now-(L.tl||now))/1000));L.tl=now; // 実時間で動かす（フレームが遅い端末でも、減速・自動回転の時間感覚を同じに）
+  ldRig.position.copy(camera.position);ldRig.quaternion.copy(camera.quaternion);
+  ldDust(dt,now);
+  if(L.phase==='fly'){ldFly(now);return;}
+  if(!L.item){
+    const r1=ldRank1();
+    if(r1){
+      L.item=r1;
+      if(r1.rankNo!=null){const lab=$('ldRank');lab.textContent=`${LD_FLOOR_NAME[S.mode.floor]??''} ランキング${r1.rankNo}位`.trim();lab.classList.add('on');}
+      Promise.all([r1._imgHi?Promise.resolve(r1._imgHi):(r1.poster?loadImg(r1.poster,1600):Promise.resolve(null)),loadFonts(pvText(r1),ALL_FONTS)]).then(([im])=>{
+        if(im&&!r1._imgHi)r1._imgHi=im;
+        if(ld&&ld.item===r1&&r1._imgHi)ld.imgReady=true;
+      });
+    }
+  }
+  // 1位のジャケットが届いたら、くるっと回して横向きになった瞬間に貼り替える（画像そのものは加工しない）
+  if(L.imgReady&&!L.swapped&&!L.spinT){L.spinT=now;if(!L.drag)L.vy+=(L.vy>=0?1:-1)*4.2;}
+  if(L.spinT&&!L.swapped&&(Math.abs(Math.cos(L.yaw))<0.3||L.drag||now-L.spinT>1200))ldSwap();
+  const t=now/1000, rm=LD_REDUCED?0.5:1;
+  const auto=(0.3+0.14*Math.sin(t*0.41)+0.05*Math.sin(t*1.17))*rm; // 緩急のある自動回転（一定の速さで回し続けない）
+  if(!L.drag){
+    L.vy+=(auto-L.vy)*(1-Math.exp(-dt*0.85)); // 手を離した後は、摩擦でゆっくり減速して元の緩やかな回転へ戻る
+    L.vt*=Math.exp(-dt*1.5);
+    L.yaw+=L.vy*dt;L.tilt+=L.vt*dt;
+    if(Math.abs(L.vt)<0.08){const base=0.05+0.05*Math.sin(t*0.29),tgt=base+Math.round((L.tilt-base)/(2*Math.PI))*2*Math.PI;L.tilt+=(tgt-L.tilt)*(1-Math.exp(-dt*0.9));}
+  }
+  ldPlace(L.mesh.position,L.mesh.quaternion);
+  ldProgress(now);
+}
+function ldSwap(){
+  const L=ld,it=L.item;L.swapped=true;
+  const d=pvDims(it);
+  L.mesh.geometry.dispose();L.mesh.geometry=pvGeometry(it);L.mesh.material=pvMaterials(it);
+  L.w=d.w;L.h=d.h;L.d=d.d;
+}
+// 画面の中央に置く。どの向きに回しても収まる円（ケースの外接球）の大きさで距離を決め、ラベルはその円の上に置く（ジャケットに重ならない）
+function ldRect(){const W=innerWidth,H=innerHeight;return {cx:W/2,cy:H*0.53,r:Math.min(H*0.23,W*0.36),W,H};}
+function ldPlace(p,q){
+  const L=ld,A=ldRect(),th=Math.tan(THREE.MathUtils.degToRad(camera.fov)/2),asp=camera.aspect;
+  const R=0.5*Math.hypot(L.w,L.h,L.d)*1.04, dist=R*A.H/(2*th*A.r);
+  const nx=(A.cx/A.W)*2-1, ny=1-(A.cy/A.H)*2;
+  _v.set(0,0,-1).applyQuaternion(camera.quaternion);_u.set(0,1,0).applyQuaternion(camera.quaternion);_r.set(1,0,0).applyQuaternion(camera.quaternion);
+  p.copy(camera.position).addScaledVector(_v,dist).addScaledVector(_u,ny*dist*th).addScaledVector(_r,nx*dist*th*asp);
+  q.copy(camera.quaternion).multiply(_q.setFromEuler(_e.set(L.tilt,L.yaw,0,'XYZ')));
+  $('ldRank').style.top=`${Math.round(A.cy-A.r-30)}px`;
+}
+// 進捗：入荷待ち（〜34%）→ 棚ができる → 背表紙・表紙の描き込み → 入口近くの表紙画像（最大5秒）
+function ldWave(){
+  const cx=P.x,cz=P.z;
+  return S.items.filter(i=>i._fslot&&i._pos&&i.posterSmall).sort((a,b)=>((a._pos.x-cx)**2+(a._pos.z-cz)**2)-((b._pos.x-cx)**2+(b._pos.z-cz)**2)).slice(0,24);
+}
+function ldProgress(now){
+  const L=ld, real=ldReal(), fallback=!real&&((S.source==='sample'&&!S.waiting)||now-L.t0>LD_MAX_MS);
+  let p,done=false;
+  if(real||fallback){
+    if(!L.tb){L.tb=now;L.paint0=Math.max(1,paintQueue.length);L.wave=ldWave();}
+    const paint=1-Math.min(1,paintQueue.length/L.paint0);
+    const imgs=L.wave.length?L.wave.filter(it=>it._img||it._tinyDone).length/L.wave.length:1;
+    const imgDone=imgs>=1||now-L.tb>LD_IMG_MS;
+    p=38+34*paint+28*(imgDone?1:imgs);
+    done=paintQueue.length===0&&imgDone;
+  }else p=34*(1-Math.exp(-(now-L.t0)/6000));
+  L.p=done?100:Math.max(L.p,Math.min(99,p));
+  $('ldPct').textContent=`棚に陳列中 ${Math.floor(L.p)}%`;$('ldBar').style.width=`${L.p}%`;
+  $('ldSlow').classList.toggle('hidden',!(S.slow&&!real));
+  if(done&&now-L.t0>=LD_MIN_MS&&!L.drag)ldStartFlight(now); // 最低1.2秒は見せる。手で持っている間は待つ
+}
+// 着地先：奥のランキング棚で、その作品が表紙向きに並んでいる枠
+function ldTargetRef(it){
+  if(!it)return null;
+  const back=S.faces.find(f=>f.kind==='back'&&f.rows), faces=back?[back,...S.faces.filter(f=>f!==back&&f.rows)]:S.faces.filter(f=>f.rows);
+  for(const f of faces)for(const r of f.rows)for(const s of r.seq)if(s.it===it&&s.face&&s.ref)return s.ref;
+  return null;
+}
+function ldVisible(ref){
+  scene.updateMatrixWorld(true);camera.updateMatrixWorld();
+  const p=new THREE.Vector3();ref.getWorldPosition(p);
+  const ndc=p.clone().project(camera);if(ndc.z>1||Math.abs(ndc.x)>0.95||Math.abs(ndc.y)>0.95)return false;
+  const dir=p.clone().sub(camera.position),dist=dir.length();ray.set(camera.position,dir.normalize());ray.camera=camera;
+  const meshes=[];scene.traverseVisible(o=>{if(o.isMesh&&!(o.material&&o.material.transparent))meshes.push(o);}); // 板ポリの看板・スプライトは除く
+  const hit=ray.intersectObjects(meshes,false)[0];
+  return !hit||hit.distance>dist-0.35;
+}
+function ldStartFlight(now){
+  const L=ld;L.phase='fly';L.f0=now;L.drag=null;
+  S.phase='store';
+  camera.position.set(P.x,crouch.y,P.z);camera.rotation.set(P.pitch,P.yaw,0);camera.updateMatrixWorld();
+  const ref=L.swapped?ldTargetRef(L.item):null;
+  L.from={p:L.mesh.position.clone(),q:L.mesh.quaternion.clone()};
+  let seen=false;try{seen=!!ref&&ldVisible(ref);}catch(e){console.warn('[夜更かしビデオ] 着地先の確認に失敗:',e);}
+  if(seen){
+    // 奥のランキング棚の1位の枠へ。棚のケースと同じ大きさになるよう縮めながら飛ぶ（遠近で自然に小さくなる）
+    const p=new THREE.Vector3(),q=new THREE.Quaternion();ref.getWorldPosition(p);ref.getWorldQuaternion(q);
+    if(!L.item._img&&L.item._imgHi)applyShelfImg(L.item,L.item._imgHi); // 着地した枠にも同じジャケットが見えるように
+    ref.visible=false;
+    L.to={p,q,s:new THREE.Vector3(CW/L.w,CH/L.h,CD/L.d),ref};
+  }else{
+    // 1位の枠が入口から見えない（またはデータが無い）ときは、店の奥へ小さくなって溶け込む
+    _v.set(0,0,-1).applyQuaternion(camera.quaternion);
+    L.to={p:camera.position.clone().addScaledVector(_v,9),q:L.from.q.clone(),s:new THREE.Vector3(0.001,0.001,0.001),ref:null};
+  }
+  ldLast={target:L.to.ref?'rank-slot':'center',key:L.item?L.item.key:null,rankNo:L.item?L.item.rankNo:null,swapped:L.swapped,t:Math.round(now-L.t0)};
+  $('ld').classList.add('out');ldTips(false);$('start').classList.add('fade');
+  mainDirty=true;
+}
+function ldFly(now){
+  const L=ld,k=Math.min(1,(now-L.f0)/LD_FLY_MS),e=LD_EASE(k);
+  L.mesh.position.lerpVectors(L.from.p,L.to.p,e);L.mesh.quaternion.slerpQuaternions(L.from.q,L.to.q,e);
+  const s=L.to.s;L.mesh.scale.set(1+(s.x-1)*e,1+(s.y-1)*e,1+(s.z-1)*e);
+  if(k>=1)ldFinish();
+}
+// 開店前の画面で何か失敗しても、利用者を閉じ込めない：その場で店を開く
+function ldAbort(){
+  if(!ld)return;
+  if(!ld.to)ld.to={ref:null};
+  try{ldFinish();}catch(e){console.error(e);ld=null;ldRig.visible=false;pvRig.visible=true;S.phase='store';$('ld').classList.add('hidden');$('start').classList.add('hidden');['hud','dock','cross'].forEach(id=>$(id).classList.remove('hidden'));}
+}
+function ldFinish(){
+  const L=ld;S.phase='store';
+  if(L.to.ref)L.to.ref.visible=true;
+  pvScene.remove(L.mesh);
+  if(L.swapped){disposePvMats(L.mesh.material);if(L.mesh.geometry!==CASE_GEO)L.mesh.geometry.dispose();}else L.mesh.geometry.dispose();
+  ld=null;ldRig.visible=false;pvRig.visible=true;pvRenderer.render(pvScene,camera);
+  const el=$('ld');el.classList.add('hidden');el.classList.remove('on','out','grab');
+  $('start').classList.add('hidden');
+  ['hud','dock','cross'].forEach(id=>$(id).classList.remove('hidden'));
+  updateBadge();updatePager();
+  showHint(isTouch?'左下をなぞって移動 ／ 右側ドラッグで見回す ／ ケースをタップ':'WASD・矢印で移動 ／ ドラッグで見回す ／ クリックで手に取る');
+  initQuick();
+  mainDirty=true;
+}
+// 1行の操作ヒント：数秒ごとに穏やかにフェードして入れ替える
+let ldTipT=0;
+function ldTips(on){
+  clearInterval(ldTipT);const el=$('ldTip');
+  if(!on){el.classList.remove('on');return;}
+  let i=0;el.textContent=LD_TIPS[0];requestAnimationFrame(()=>el.classList.add('on'));
+  ldTipT=setInterval(()=>{
+    el.classList.remove('on');
+    setTimeout(()=>{if(!ld||ld.phase!=='show')return;i=(i+1)%LD_TIPS.length;el.textContent=LD_TIPS[i];el.classList.add('on');},700);
+  },4600);
+}
+// 光の中にわずかに舞う埃（ごく控えめ。スポットライトの円錐の中ほど見える）
+const ldDustS={parts:[]};
+function ldDustInit(){
+  const c=$('ldDust'),W=innerWidth,H=innerHeight;c.width=W;c.height=H;
+  const n=Math.round(clamp(W*H/16000,24,80));
+  ldDustS.parts=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,r:0.4+Math.random()*1.0,a:0.05+Math.random()*0.18,vx:(Math.random()-0.5)*4,vy:-0.8+(Math.random()-0.5)*3,ph:Math.random()*6.283}));
+}
+function ldDust(dt,now){
+  const c=$('ldDust');if(c.width!==innerWidth||c.height!==innerHeight)ldDustInit();
+  const x=c.getContext('2d'),W=c.width,H=c.height,t=now/1000,sp=LD_REDUCED?0.15:1;
+  x.clearRect(0,0,W,H);
+  for(const p of ldDustS.parts){
+    p.x+=(p.vx+Math.sin(t*0.37+p.ph)*2.2)*dt*sp;p.y+=p.vy*dt*sp;
+    if(p.x<-4)p.x=W+4;else if(p.x>W+4)p.x=-4;if(p.y<-4)p.y=H+4;else if(p.y>H+4)p.y=-4;
+    const half=W*0.08+p.y*0.3, dx=(p.x-W/2)/half, cone=Math.exp(-dx*dx*1.6)*(1-0.45*p.y/H);
+    const al=p.a*(0.15+0.85*cone);if(al<0.012)continue;
+    x.fillStyle=`rgba(255,240,222,${al.toFixed(3)})`;x.beginPath();x.arc(p.x,p.y,p.r,0,6.283);x.fill();
+  }
+}
+// ドラッグ／スワイプでケースを回す（横＝Y軸、縦＝X軸。360度自由）。指を離した勢いはそのまま慣性に
+{
+  const el=$('ld');
+  el.addEventListener('pointerdown',e=>{if(!ld||ld.phase!=='show')return;ld.drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};ld.lastMove=performance.now();el.classList.add('grab');try{el.setPointerCapture(e.pointerId);}catch{}});
+  el.addEventListener('pointermove',e=>{const L=ld;if(!L||!L.drag||e.pointerId!==L.drag.id)return;
+    const now=performance.now(),dt=Math.max(8,now-L.drag.t)/1000,dx=e.clientX-L.drag.x,dy=e.clientY-L.drag.y;
+    L.yaw+=dx*0.0105;L.tilt+=dy*0.0105;
+    L.vy=L.vy*0.4+clamp(dx*0.0105/dt,-9,9)*0.6;L.vt=L.vt*0.4+clamp(dy*0.0105/dt,-9,9)*0.6; // 指の速さを少しならして、離したときの勢いに
+    L.drag.x=e.clientX;L.drag.y=e.clientY;L.drag.t=now;L.lastMove=now;});
+  const end=e=>{const L=ld;if(!L||!L.drag||e.pointerId!==L.drag.id)return;L.drag=null;el.classList.remove('grab');if(performance.now()-(L.lastMove||0)>140){L.vy*=0.2;L.vt*=0.2;}};
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+}
+
+/* =====================================================================
    10. LOOP
    ===================================================================== */
 addEventListener('resize',resize);resize();
@@ -2483,17 +2762,20 @@ function updateClerk(dt,now){
 function frame(now){
   const dt=Math.min(0.05,(now-last)/1000);last=now;
   if(S.phase==='start'){patrolStep(dt);mainDirty=true;}
+  else if(ld){if(ld.phase==='fly')mainDirty=true;}
   else if(!pv){moveStep(dt);mainDirty=true;}
   {const ty=crouch.on?CROUCH_Y:STAND_Y;if(Math.abs(ty-crouch.y)>0.002){crouch.y+=(ty-crouch.y)*Math.min(1,dt*6);mainDirty=true;}}
   if(Math.abs(hoverSpot.intensity-spotTarget)>0.02){hoverSpot.intensity+=(spotTarget-hoverSpot.intensity)*Math.min(1,dt*10);mainDirty=true;}
   camera.position.set(P.x,crouch.y,P.z);camera.rotation.set(P.pitch,P.yaw,0);camera.updateMatrixWorld();
   updateOutside(dt,now);
-  pumpSpines(S.phase==='start'?8:5);flushAtlases(now);pumpTiny(now);
+  pumpSpines(S.phase==='start'||ld?10:5);flushAtlases(now);pumpTiny(now);
   {const off=(now%9000)<450&&Math.random()<0.5;flickerMat.color.set(off?'#3b4048':'#eef6f0');flickerLight.intensity=off?0:0.7;}
   if(marker.visible){marker.position.copy(markerBase);marker.position.y+=Math.sin(now/200)*0.04;marker.rotation.y=now/500;if(now>markerUntil)marker.visible=false;mainDirty=true;}
   if(!pv||pv.phase!=='open')updateClerk(dt,now);
-  if(mainDirty){renderer.render(scene,camera);mainDirty=false;if(DEBUG){DEBUG.scene=scene;DEBUG.calls=renderer.info.render.calls;DEBUG.tris=renderer.info.render.triangles;DEBUG.n++;}}
+  // 開店前の画面（不透明）が店内を覆っている間は店内を描かない（見えない描画で端末を重くしない。飛び始めたら描く）
+  if(mainDirty&&!(ld&&ld.phase==='show')){renderer.render(scene,camera);mainDirty=false;if(DEBUG){DEBUG.scene=scene;DEBUG.calls=renderer.info.render.calls;DEBUG.tris=renderer.info.render.triangles;DEBUG.n++;}}
   if(pv){pvUpdate(dt,now);if(pv){if(pv.phase!=='open')mainDirty=true;pvRenderer.render(pvScene,camera);}}
+  else if(ld){try{ldUpdate(dt,now);}catch(e){console.error(e);ldAbort();}if(ld)pvRenderer.render(pvScene,camera);}
   requestAnimationFrame(frame);
 }
 
@@ -2511,4 +2793,5 @@ if(AGE_OK)pushNoren();
   await rebuildStore(organize([]));
   requestAnimationFrame(frame);
   S.loadPromise=loadStock();
+  idleTick().then(ldPrecompile); // 入口の画面を見ている間に、開店前の画面の素材を準備しておく（表示した瞬間に止まらないように）
 })();
