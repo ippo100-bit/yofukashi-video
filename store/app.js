@@ -535,9 +535,10 @@ UNIT_X.forEach((X,ui)=>{
 });
 // 奥の棚の吊り下げ札：人気順のときは「人気ランキング」、それ以外は「今月で返却」
 let backPlate=null, backPlateRank=false;
+// rank：true＝人気ランキング / false＝今月で返却 / 文字列＝検索結果の特設棚（検索語）
 function setBackPlate(rank){
   if(!backPlate||rank===backPlateRank)return;backPlateRank=rank;
-  const a=rank?{n:'人気ランキング',e:'RANKING',c:'#f6c945'}:{n:'今月で返却',e:'LEAVING THIS MONTH',c:'#ff8787'};
+  const a=typeof rank==='string'?{n:`検索結果：${rank}`,e:'SEARCH RESULTS',c:'#4dd4c6'}:rank?{n:'人気ランキング',e:'RANKING',c:'#f6c945'}:{n:'今月で返却',e:'LEAVING THIS MONTH',c:'#ff8787'};
   const fm=backPlate.material[4],t=toTex(plateCanvas(a));fm.map.dispose();fm.map=t;fm.emissiveMap=t;fm.needsUpdate=true;mainDirty=true;
 }
 function buildPlates(){
@@ -1221,7 +1222,7 @@ function assignShelves(shelves,data){
   for(const sh of shelves.filter(s=>s.kind==='gondola'))overflow[sh.aisle]=put(sh,[...(data.byAisle[sh.aisle]||[])].sort(byPri));
   for(const sh of shelves.filter(s=>s.kind==='wall'))put(sh,sh.from.flatMap(k=>overflow[k]||[]).filter(it=>!placed.has(it)).sort(byPri));
   const back=shelves.find(s=>s.kind==='back');
-  if(back&&data.backRank){const slots=rankSlotOrder(back);data.back.forEach((it,i)=>{if(i<slots.length){slots[i].it=it;placed.add(it);}});}
+  if(back&&(data.backRank||data.backSearch)){const slots=rankSlotOrder(back);data.back.forEach((it,i)=>{if(i<slots.length){slots[i].it=it;placed.add(it);}});}
   else if(back)put(back,data.back);
   const all=[...data.all].sort(byPri), spare=all.filter(it=>!placed.has(it));
   let si=0,ci=0,bi=0;
@@ -1229,6 +1230,7 @@ function assignShelves(shelves,data){
     const own=sh.kind==='back'&&data.back.length?data.back:null; // 返却棚は「今月で返却」の作品だけで埋める
     for(const s of slotOrder(sh)){
       if(s.it)continue;
+      if(sh.kind==='back'&&data.backSearch)continue; // 検索結果の特設棚は、結果の作品だけ（同じ作品で埋めない）
       if(own){s.it=own[bi++%own.length];s.dup=true;}
       else if(si<spare.length){s.it=spare[si++];placed.add(s.it);}
       else if(all.length){s.it=all[ci++%all.length];s.dup=true;}
@@ -1432,8 +1434,8 @@ function buildStore(data){
   const bag=orientationBag(seededRandom(hashStr(`${pageKey(S.query)}#${S.page}`)));
   const shelves=FACE_DEFS.map((f,i)=>{const a=AISLES[i];return planShelf({kind:'gondola',aisle:a.k,pos:f.pos,rotY:f.rotY,len:UNIT_L,label:a.n,color:a.c,rows:4},bag);});
   for(const w of WALL_FACES)shelves.push(planShelf({kind:'wall',from:w.from,pos:w.pos,rotY:w.rotY,len:w.len,label:w.label,color:w.color,rows:4},bag)); // ゴンドラに並びきらない分・空き埋め用の壁の棚
-  shelves.push(planShelf({kind:'back',pos:new THREE.Vector3(BACK_SHELF_X,0,ROOM.z0+0.06),rotY:0,len:BACK_WALL_L,label:data.backLabel,color:data.backRank?'#f6c945':'#ff8787',rows:3},bag));
-  setBackPlate(!!data.backRank);
+  shelves.push(planShelf({kind:'back',pos:new THREE.Vector3(BACK_SHELF_X,0,ROOM.z0+0.06),rotY:0,len:BACK_WALL_L,label:data.backLabel,color:data.backSearch?'#4dd4c6':data.backRank?'#f6c945':'#ff8787',rows:3},bag));
+  setBackPlate(data.backSearch||!!data.backRank);
   assignShelves(shelves,data);
   for(const sh of shelves)buildFace(sh);
   const slots=shelves.flatMap(sh=>sh.rows.flatMap(r=>r.seq));
@@ -1506,6 +1508,8 @@ function organize(all,selected){
   const byAisle={};
   for(const it of vis)(byAisle[it.aisle] ||= []).push(it);
   // 人気順のときは、奥の棚（入口から正面に見える壁の棚）を「人気ランキング」棚にして、上位の作品を順位順に並べる
+  // キーワード検索のときは、入口の正面の奥の棚を「検索結果：〇〇」の特設棚にして、結果を順に並べる
+  if(S.query&&vis.length)return {all:vis,byAisle,back:vis.slice(0,60),backLabel:`検索結果：${S.query}`,backSearch:S.query,backRank:false};
   const ranked=curMode().rank?vis.filter(i=>i.rankNo!=null).sort((a,b)=>a.rankNo-b.rankNo):[];
   if(ranked.length)return {all:vis,byAisle,back:ranked.slice(0,60),backLabel:'人気ランキング',backRank:true};
   return {all:vis,byAisle,back:vis.filter(i=>i.leaving).sort((a,b)=>itemPri(b)-itemPri(a)).slice(0,90),backLabel:'今月で返却'};
@@ -1786,6 +1790,7 @@ async function reloadShelves(keyword,page,nav){
     if(nav==='next')S.viewStack.push(S.page);else if(nav==='prev')S.viewStack.pop();else S.viewStack=[];
     S.query=keyword;S.page=page;S.span=1;S.catalog=all;S.apiCount=got.length;S.stats=countKinds(all);
     guide=null;await rebuildStore(organize(all));updateBadge();
+    if(keyword&&!LM.open)goSearchShelf();
     const where=`${curMode().label}・${curFloor().label}`;
     showHint(keyword?`「${keyword}」（${where}）で棚を入れ替えました。${all.length}本あります`:`「${where}」に棚を入れ替えました。${all.length}本あります`,3000);
     setTimeout(fillMoreStock,0); // 棚に余裕があれば裏で追加入荷
@@ -1951,6 +1956,16 @@ function guideTo(item){
   guideToPoint(p,n,m.userData.onTable?1.5:1.0);
   markerBase.copy(p).add(new THREE.Vector3(0,CH/2+0.15,0)).addScaledVector(n,0.05);marker.visible=true;markerUntil=performance.now()+14000;
   showHint(`……「${item.title}」は、こちらです。`,3500);
+}
+// 検索結果の特設棚（奥の棚）の正面へ移動して、棚を見る
+function goSearchShelf(){
+  if(!S.faces.some(x=>x.kind==='back'))return;
+  if(crouch.on)setCrouch(false);
+  // 結果は奥の棚の、入口の通路（x=0）側から順に並ぶ。通路の奥から、その部分を斜めに見る位置へ移動して止まる
+  const L=new THREE.Vector3(BACK_SHELF_X+BACK_WALL_L/2-0.9,1.2,ROOM.z0);
+  P.x=0;P.z=UNIT_Z0+1.2;P.yaw=Math.atan2(-(L.x-P.x),-(L.z-P.z));P.pitch=-0.05;
+  guide={pts:[[0,UNIT_Z0+0.6]],i:0,look:L,back:true};mainDirty=true;
+  showHint(`「${S.query}」の検索結果は、奥の「検索結果」の棚に並べました`,4000);
 }
 function guideToFace(f){
   const g=f.group;const c=(f.center||new THREE.Vector3(0,1.1,0.2)).clone();g.localToWorld(c);
