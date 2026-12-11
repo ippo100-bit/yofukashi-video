@@ -1730,7 +1730,11 @@ async function switchToReal(all,count){
 const FILL_MAX_LOADS=3; // 1回の表示で追加取得する最大回数（1回＝HITS×FILL_PAGES件）
 const idleTick=()=>new Promise(r=>typeof requestIdleCallback==='function'?requestIdleCallback(()=>r(),{timeout:1500}):setTimeout(r,60));
 async function fillMoreStock(){
-  const token=++S.fillToken, have=new Set(S.catalog.map(i=>i.key)), fresh=[];
+  const token=++S.fillToken;S.filling=true; // 追加入荷の途中か（動作確認用）
+  try{await fillMoreStockInner(token);}finally{if(token===S.fillToken)S.filling=false;}
+}
+async function fillMoreStockInner(token){
+  const have=new Set(S.catalog.map(i=>i.key)), fresh=[];
   let span=S.span;
   for(let n=0;n<FILL_MAX_LOADS;n++){
     if(token!==S.fillToken||S.source!=='api')return;
@@ -1772,7 +1776,7 @@ function updatePager(){
 // nav：'next'＝次の棚 / 'prev'＝前の棚 / なし＝検索・切り替え（1ページ目から）
 async function reloadShelves(keyword,page,nav){
   if(S.restocking)return false;
-  S.fillToken++; // 進行中の追加入荷は止める
+  S.fillToken++;S.filling=false; // 進行中の追加入荷は止める
   S.restocking=true;updatePager();
   $('loading').classList.remove('hidden');
   try{
@@ -3183,7 +3187,7 @@ async function showOnShelf(it){
     for(const x of S.catalog)delete x._pin;
     base._pin=1;base.rankNo=S.catalog.includes(base)?base.rankNo:null;prepare([base]);
     S.catalog=[base,...S.catalog.filter(x=>x!==base&&x.key!==key)];S.apiCount=S.catalog.length;
-    S.fillToken++;
+    S.fillToken++;S.filling=false;
     await rebuildStore(organize(S.catalog));updateBadge();
     item=S.items.find(x=>x.key===key);
   }
