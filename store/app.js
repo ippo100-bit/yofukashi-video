@@ -404,7 +404,8 @@ let mainDirty=true;
 const DEBUG=/[?&]debug/.test(location.search)?(window.__yv={n:0,tp:(x,z,yaw,pitch=-0.1)=>{P.x=x;P.z=z;P.yaw=yaw;P.pitch=pitch;},stats:()=>({atlases:atlases.map(a=>a.kind+':'+a.n),onShelf:S.onShelf,items:S.items.length,queue:paintQueue.length,slots:slotQueue.size}),
   state:()=>S,tex:()=>texStat,pv:()=>pv,cam:()=>camera,
   layout:()=>S.faces.filter(f=>f.rows).map(f=>{const inv=new THREE.Matrix4().copy(f.group.matrixWorld).invert();if(!CASE_GEO.boundingBox)CASE_GEO.computeBoundingBox();const bb=CASE_GEO.boundingBox;return {label:f.label,kind:f.kind,len:f.len,rows:f.rows.map(r=>({y:r.y,w:r.w,cases:r.seq.map(s=>{if(!s.ref)return {empty:true,face:s.face};const m=new THREE.Matrix4().multiplyMatrices(inv,s.ref.matrix);let x0=1e9,x1=-1e9;for(const x of [bb.min.x,bb.max.x])for(const y of [bb.min.y,bb.max.y])for(const z of [bb.min.z,bb.max.z]){const v=new THREE.Vector3(x,y,z).applyMatrix4(m);x0=Math.min(x0,v.x);x1=Math.max(x1,v.x);}return {face:s.face,key:s.it.key,dup:!!s.dup,fslot:!!s.it._fslot,sslot:!!s.it._slot,x0,x1};})}))};}),plates:()=>plateInfo.map(p=>({...p})),pvr:()=>pvRenderer,pvs:()=>pvScene,
-  slotPx:(key,kind)=>{const it=S.items.find(i=>i.key===key);const sl=it&&(kind==='face'?it._fslot:it._slot);if(!sl)return null;const {x,y}=sl.a.pos(sl.idx);return [...sl.a.x.getImageData((x+sl.a.w/2)|0,(y+sl.a.h/2)|0,1,1).data];},pick:k=>{const it=S.items.find(i=>i.key===k);if(it)openPreview(it,null);}}):null; // ?debug のときだけ（動作確認用）
+  slotPx:(key,kind)=>{const it=S.items.find(i=>i.key===key);const sl=it&&(kind==='face'?it._fslot:it._slot);if(!sl)return null;const {x,y}=sl.a.pos(sl.idx);return [...sl.a.x.getImageData((x+sl.a.w/2)|0,(y+sl.a.h/2)|0,1,1).data];},pick:k=>{const it=S.items.find(i=>i.key===k);if(it)openPreview(it,null);},
+  pkg:()=>{let total=0,plain=0;const seen=new Set();scene.traverse(o=>{if(!o.isMesh||!o.visible)return;for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m&&m.userData.pkg&&!seen.has(m)){seen.add(m);total++;if(m.map===PLAIN_TEX)plain++;}});return {total,plain,swapping:!!plainSwap,blur:canvas.classList.contains('bgblur')};}}):null; // ?debug のときだけ（動作確認用）
 
 function mkCanvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw&&draw(c.getContext('2d'),w,h);return c;}
 function toTex(c,{repeat}={}){const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,MAX_ANISO);if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat[0],repeat[1]);}return t;}
@@ -984,16 +985,31 @@ const CASE_GEO=new THREE.BoxGeometry(CW,CH,CD);
 const edgeTexShelf=toTex(mkCanvas(32,256,drawEdge)), topTexShelf=toTex(mkCanvas(256,32,drawTop));
 const M_EDGE=lam('#ffffff',{map:edgeTexShelf}), M_TOP=lam('#ffffff',{map:topTexShelf}), M_DARK=lam('#18181e');
 function spineMat(item){
-  if(!item._sp){const c=mkCanvas(36,320,(x,w,h)=>drawSpine(x,w,h,item,item._img));const t=toTex(c);t.userData.shared=true;const m=lam('#ffffff',{map:t});m.userData.shared=true;item._sp={c,t,m};}
+  if(!item._sp){const c=mkCanvas(36,320,(x,w,h)=>drawSpine(x,w,h,item,item._img));const t=toTex(c);t.userData.shared=true;const m=pkgMat(lam('#ffffff',{map:t}));m.userData.shared=true;item._sp={c,t,m};}
   return item._sp.m;
 }
 function frontMat(item){
-  if(!item._fr){const c=mkCanvas(170,238,(x,w,h)=>drawFront(x,w,h,item,item._img));const t=toTex(c);t.userData.shared=true;const m=new THREE.MeshBasicMaterial({map:t});m.userData.shared=true;item._fr={c,t,m};}
+  if(!item._fr){const c=mkCanvas(170,238,(x,w,h)=>drawFront(x,w,h,item,item._img));const t=toTex(c);t.userData.shared=true;const m=pkgMat(new THREE.MeshBasicMaterial({map:t}));m.userData.shared=true;item._fr={c,t,m};}
   return item._fr.m;
 }
 function disposeItemTex(item){for(const k of ['_sp','_fr']){if(item[k]){item[k].t.dispose();item[k].m.dispose();delete item[k];}}item.meshes=[];delete item._slot;delete item._fslot;delete item._pos;item._tinyTried=false;}
 /* 背表紙は1枚の大きなテクスチャ（アトラス）にまとめ、ケースはInstancedMeshで一括描画（スマホでも1500本超を表示するため） */
 const SW=28, SH=248, FW=136, FH=190, ATLAS=2048;
+// 詳細画面を開いている間は、背景の店内をぼかす。パッケージ画像にぼかしをかけないよう、先に「画像が映る素材」の画像を無地に差し替える
+const PLAIN_TEX=toTex(mkCanvas(4,4,(x,w,h)=>{x.fillStyle='#1d1e25';x.fillRect(0,0,w,h);}));
+let plainSwap=null, plainRestoreT=0;
+function pkgMat(m){m.userData.pkg=true;if(plainSwap&&m.map&&m.map!==PLAIN_TEX){plainSwap.set(m,m.map);m.map=PLAIN_TEX;}return m;}
+function setPlainShelves(on){
+  clearTimeout(plainRestoreT);
+  if(on){
+    if(plainSwap)return;
+    plainSwap=new Map();
+    scene.traverse(o=>{if(!o.isMesh)return;for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m&&m.userData.pkg&&m.map&&m.map!==PLAIN_TEX&&!plainSwap.has(m)){plainSwap.set(m,m.map);m.map=PLAIN_TEX;}});
+  }else if(plainSwap){for(const [m,t] of plainSwap)m.map=t;plainSwap=null;}
+  mainDirty=true;
+}
+// 差し替え中の素材を捨てるときは、元の画像のほうを捨てる
+function disposePkgMat(m){const orig=plainSwap&&plainSwap.get(m);if(orig){plainSwap.delete(m);orig.dispose();}else if(m.map&&m.map!==PLAIN_TEX)m.map.dispose();m.dispose();}
 function makeAtlasMat(tex,unlit=false){
   // 表紙（パッケージ画像）は照明・影の影響を受けない素材にして、画像の色をそのまま表示する
   const m=unlit?new THREE.MeshBasicMaterial({map:tex}):new THREE.MeshLambertMaterial({map:tex});
@@ -1007,7 +1023,7 @@ function makeAtlasMat(tex,unlit=false){
 class Atlas{
   static n=0;
   constructor(kind){this.kind=kind;this.w=kind==='face'?FW:SW;this.h=kind==='face'?FH:SH;this.cols=Math.floor(ATLAS/this.w);this.per=this.cols*Math.floor(ATLAS/this.h);
-    this.serial=++Atlas.n;this.uploaded=false;this.c=mkCanvas(ATLAS,ATLAS,(x,w,h)=>{x.fillStyle='#16161c';x.fillRect(0,0,w,h);});this.x=this.c.getContext('2d');this.t=toTex(this.c);this.t.anisotropy=Math.min(4,MAX_ANISO);this.n=0;this.dirty=true;this.m=makeAtlasMat(this.t,kind==='face');}
+    this.serial=++Atlas.n;this.uploaded=false;this.c=mkCanvas(ATLAS,ATLAS,(x,w,h)=>{x.fillStyle='#16161c';x.fillRect(0,0,w,h);});this.x=this.c.getContext('2d');this.t=toTex(this.c);this.t.anisotropy=Math.min(4,MAX_ANISO);this.n=0;this.dirty=true;this.m=pkgMat(makeAtlasMat(this.t,kind==='face'));}
   pos(i){return {x:(i%this.cols)*this.w,y:Math.floor(i/this.cols)*this.h};}
   uv(i){const {x,y}=this.pos(i),pd=this.kind==='face'?2:0.5;return [(x+pd)/ATLAS,1-(y+this.h-pd)/ATLAS,(this.w-2*pd)/ATLAS,(this.h-2*pd)/ATLAS];}
 }
@@ -1377,7 +1393,7 @@ function posterMesh(item,kind,w,x,y,z,ry){
     const pc=mkCanvas(cw,chImg+chBand,(ctx,W,H)=>{ctx.drawImage(img,0,0,W,chImg);drawPosterBand(ctx,0,chImg,W,chBand,kind);});
     const pt=toTex(pc);
     m.geometry.dispose();m.geometry=new THREE.PlaneGeometry(pw,pw*(ar+band));
-    m.material.map.dispose();m.material.dispose();m.material=new THREE.MeshBasicMaterial({map:pt});
+    disposePkgMat(m.material);m.material=pkgMat(new THREE.MeshBasicMaterial({map:pt}));
     fr.geometry.dispose();fr.geometry=new THREE.BoxGeometry(pw+0.05,pw*(ar+band)+0.05,0.02);
     mainDirty=true;
   });
@@ -1550,6 +1566,9 @@ function apiItem(r,rank){
     min:parseMinutes(r.volume),moods:[],genres,genreText:genres.join('・'),
     cast:names('actress'),directors:names('director'),makers:names('maker'),labels:names('label'),series:names('series'),
     pid:String(r.maker_product||r.product_id||r.content_id||''),rank,
+    contentId:String(r.content_id||r.product_id||''),                                    // 品番（DMMの content_id）
+    dateDisplay:typeof r.date_display==='string'?r.date_display:date.replace(/-/g,'.'), // 例：2024.11.15
+    price:typeof r.price==='string'&&r.price?r.price:null,                               // 例：2,480円（取得時点）
     poster:httpsUrl(img.large)||httpsUrl(img.list)||httpsUrl(img.small),      // 手に取ったとき・壁ポスター用（大）
     posterSmall:httpsUrl(img.list)||httpsUrl(img.small)||httpsUrl(img.large), // 棚・一覧用（小）
     link:httpsUrl(r.affiliateURL),linkName:API.SOURCE_NAME||'FANZA',
@@ -1807,7 +1826,7 @@ function patrolStep(dt){
    7. INPUT / MOVE / GUIDE
    ===================================================================== */
 const keys={};
-addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return;keys[e.code]=true;});
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)||pv)return;keys[e.code]=true;});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 let look=null,joy=null;
 const joyEl=$('joy'),knob=joyEl.firstElementChild;
@@ -1957,28 +1976,33 @@ pvRig.add(new THREE.AmbientLight('#ffffff',0.35));
 const pvEdge=toTex(mkCanvas(64,512,drawEdge)), pvTop=toTex(mkCanvas(512,64,drawTop));
 let pv=null;
 const _q=new THREE.Quaternion(),_e=new THREE.Euler(),_v=new THREE.Vector3(),_u=new THREE.Vector3(),_r=new THREE.Vector3();
-// 手に取ったケースを置ける範囲（画面のうち、上のボタン列と作品データのパネルに重ならない部分）。パネルがケース＝画像の上に重ならないようにする
+// 手に取ったケースを置く範囲：詳細画面の中央の枠（#dvStage）。スマホでは縦スクロールに合わせて毎フレーム追いかける
 function pvAvail(){
-  const W=innerWidth,H=innerHeight;let l=0,r=W,t=0,b=H;
-  const top=document.querySelector('.pvtop');if(top){const rc=top.getBoundingClientRect();if(rc.height)t=Math.max(t,rc.bottom+8);}
-  const pb=document.querySelector('.pvbottom');
-  if(pb){const rc=pb.getBoundingClientRect();
-    if(rc.width&&rc.width<W*0.7)r=Math.min(r,rc.left-12);   // 横長の画面：パネルは右側
-    else if(rc.height)b=Math.min(b,rc.top-8);                // 縦長の画面：パネルは下側
-  }
-  if(r-l<80)r=l+80;if(b-t<80)b=t+80;
-  return {l,r,t,b,W,H};
+  const W=innerWidth,H=innerHeight,st=$('dvStage');
+  if(st&&!$('pvui').classList.contains('hidden')){const rc=st.getBoundingClientRect();if(rc.width>20&&rc.height>20)return {l:rc.left,r:rc.right,t:rc.top,b:rc.bottom,W,H};}
+  return {l:W*0.35,r:W*0.65,t:H*0.2,b:H*0.72,W,H};
 }
 function pvTarget(out){
   const th=Math.tan(THREE.MathUtils.degToRad(camera.fov)/2), asp=camera.aspect;
-  const W=pv.w||CW, H=pv.h||CH, A=pvAvail();
+  const W=pv.w||CW, H=pv.h||CH, D=pv.d||CD, A=pvAvail();
   const fh=(A.b-A.t)/A.H, fw=(A.r-A.l)/A.W;
-  // 使える範囲に収まる距離（斜めに傾けたとき手前側が大きく見える分の余裕を含む）
-  const d=Math.max((H*1.15)/(2*th*0.8*fh),(W*1.35)/(2*th*asp*0.8*fw));
+  // 枠いっぱいに収まる距離（少し回したときに見える背の分だけ、横に余裕を持たせる）
+  const d=Math.max(H/(2*th*fh),(W+D*0.3)/(2*th*asp*fw));
   const cx=((A.l+A.r)/2/A.W)*2-1, cy=1-((A.t+A.b)/2/A.H)*2;
   _v.set(0,0,-1).applyQuaternion(camera.quaternion);_u.set(0,1,0).applyQuaternion(camera.quaternion);_r.set(1,0,0).applyQuaternion(camera.quaternion);
   out.p.copy(camera.position).addScaledVector(_v,d).addScaledVector(_u,cy*d*th).addScaledVector(_r,cx*d*th*asp);
   out.q.copy(camera.quaternion).multiply(_q.setFromEuler(_e.set(pv.tilt,pv.yaw,0,'XYZ')));
+}
+// 中央の枠の大きさ：ケースの縦横比のまま、高さ 52〜56vh を目安に、矢印・タイトルドックと重ならない範囲で最大に
+function layoutDv(){
+  if(!pv)return;
+  const st=$('dvStage'),W=innerWidth,H=innerHeight,ar=(pv.w||CW)/(pv.h||CH);
+  const sb=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sb'))||0;
+  let h;
+  if(W<1024)h=Math.min(H*0.5,(Math.min(W-28,560)-2*(12+40)-8)/ar);
+  else{const cw=$('dvCenter').clientWidth,dock=$('dvDock').offsetHeight||120;h=Math.min(H*0.55,(cw-2*(44+40)-8)/ar,H-sb-dock-16-40);}
+  h=Math.max(140,h);
+  st.style.height=`${Math.round(h)}px`;st.style.width=`${Math.round(h*ar)}px`;
 }
 // 手に取ったケースの形：画像が読めたら naturalWidth/naturalHeight の比率に合わせて作り直す（引き伸ばし・見切れなし）
 function pvDims(item){
@@ -2028,6 +2052,17 @@ function pvMaterials(item){
   return [edge,ph(spine),top,top,basic(front),basic(back)];
 }
 function disposePvMats(mats){const seen=new Set();for(const m of mats){if(seen.has(m))continue;seen.add(m);if(m.map&&m.map!==pvEdge&&m.map!==pvTop)m.map.dispose();m.dispose();}}
+function setFrom(from,ref){
+  if(ref){ref.getWorldPosition(from.p);ref.getWorldQuaternion(from.q);ref.visible=false;} // 棚の該当ケースは一時的に隠す
+  else{_v.set(0,-1.2,-0.8).applyQuaternion(camera.quaternion);from.p.copy(camera.position).add(_v);from.q.copy(camera.quaternion);}
+}
+let blurRaf=0;
+function bgBlur(on){
+  cancelAnimationFrame(blurRaf);
+  // 無地にした棚が描かれてから（2フレーム後）ぼかす。閉じるときはすぐ外す
+  if(on)blurRaf=requestAnimationFrame(()=>{blurRaf=requestAnimationFrame(()=>canvas.classList.add('bgblur'));});
+  else canvas.classList.remove('bgblur');
+}
 function openPreview(item,shelfMesh){
   stopSampleMovie();
   if(pv)return;
@@ -2036,31 +2071,89 @@ function openPreview(item,shelfMesh){
   if(!shelfMesh)shelfMesh=(item.meshes||[]).find(m=>m.visible)||null;
   const dims=pvDims(item);const mesh=new THREE.Mesh(pvGeometry(item),pvMaterials(item));
   const from={p:new THREE.Vector3(),q:new THREE.Quaternion()};
-  if(shelfMesh){shelfMesh.getWorldPosition(from.p);shelfMesh.getWorldQuaternion(from.q);shelfMesh.visible=false;}
-  else{_v.set(0,-1.2,-0.8).applyQuaternion(camera.quaternion);from.p.copy(camera.position).add(_v);from.q.copy(camera.quaternion);}
+  setFrom(from,shelfMesh);
   pvScene.add(mesh);
-  pv={item,shelfMesh,mesh,from,w:dims.w,h:dims.h,spread:dims.spread,phase:'in',t:0,yaw:0.22,tilt:0.06,vel:0,drag:null,flip:null,target:{p:new THREE.Vector3(),q:new THREE.Quaternion()}};
-  canvas.classList.add('dim');pvCanvas.classList.add('on');document.body.classList.add('pvopen');
+  pv={item,shelfMesh,mesh,from,w:dims.w,h:dims.h,d:dims.d,spread:dims.spread,phase:'in',t:0,yaw:0.22,tilt:0.06,vel:0,velT:0,drag:null,flip:null,target:{p:new THREE.Vector3(),q:new THREE.Quaternion()}};
+  pv.face=faceOf(item,shelfMesh);pv.seq=shelfSeq(pv.face,item);
+  setPlainShelves(true);bgBlur(true);
+  pvCanvas.classList.add('on');document.body.classList.add('pvopen');
   $('cross').classList.add('hidden');
-  fillPanel();$('pvui').classList.remove('hidden');$('pvDrawer').classList.add('hidden');$('pvPop').classList.remove('on');
+  $('pvui').classList.remove('hidden');$('pvDrawer').classList.add('hidden');
+  fillDetail();layoutDv();
   mainDirty=true;
-  {
-    Promise.all([Promise.resolve(),item.poster?loadImg(item.poster,1600):Promise.resolve(null),loadFonts(pvText(item),ALL_FONTS)]).then(([,img])=>{
-      if(img)item._imgHi=img;
-      if(pv&&pv.item===item){
-        const old=pv.mesh.material;pv.mesh.material=pvMaterials(item);disposePvMats(old);
-        const og=pv.mesh.geometry;pv.mesh.geometry=pvGeometry(item);if(og!==CASE_GEO&&og!==pv.mesh.geometry)og.dispose();
-        const d=pvDims(item);pv.w=d.w;pv.h=d.h;pv.spread=d.spread;pv.showBack=undefined;
-      }
-    });
-  }
+  loadPvImage(item);
+}
+// 3D用の画像（大）を読み込んでケースを作り直す。読めないときは、公式の画像を <img> でそのまま中央に表示する
+function loadPvImage(item){
+  fbHide();
+  const img=item.poster?loadImg(item.poster,1600):Promise.resolve(null);
+  Promise.all([img,loadFonts(pvText(item),ALL_FONTS)]).then(([im])=>{
+    if(!pv||pv.item!==item)return;
+    if(im)item._imgHi=im;
+    const old=pv.mesh.material;pv.mesh.material=pvMaterials(item);disposePvMats(old);
+    const og=pv.mesh.geometry;pv.mesh.geometry=pvGeometry(item);if(og!==CASE_GEO&&og!==pv.mesh.geometry)og.dispose();
+    const d=pvDims(item);Object.assign(pv,{w:d.w,h:d.h,d:d.d,spread:d.spread,showBack:undefined});
+    layoutDv();
+    if(!item._imgHi&&item.poster&&item.src==='api')fbShow(item);
+  });
+}
+function fbShow(item){
+  const im=$('dvFallback');
+  im.onload=()=>{if(!pv||pv.item!==item)return;im.classList.remove('hidden');pv.mesh.visible=false;$('dvStage').classList.add('fb');$('pvFlip').disabled=true;};
+  im.onerror=()=>fbHide();
+  im.alt=`${item.title}（パッケージ画像）`;im.src=item.poster;
+}
+function fbHide(){
+  const im=$('dvFallback');im.onload=im.onerror=null;im.classList.add('hidden');im.removeAttribute('src');
+  $('dvStage').classList.remove('fb');$('pvFlip').disabled=false;
+  if(pv)pv.mesh.visible=true;
+}
+// 手に取ったケースのある棚（面）と、その棚の作品の並び（上の段から、左→右。同じ作品は1回）
+function faceOf(item,ref){
+  const fs=S.faces.filter(f=>f.rows);
+  if(ref){const f=fs.find(f=>f.rows.some(r=>r.seq.some(s=>s.ref===ref)));if(f)return f;}
+  return fs.find(f=>f.rows.some(r=>r.seq.some(s=>s.it===item)))||null;
+}
+function shelfSeq(face,item){
+  if(!face)return S.items.includes(item)?S.items:[item];
+  const out=[],seen=new Set();
+  for(const r of [...face.rows].sort((a,b)=>b.y-a.y))for(const s of [...r.seq].sort((a,b)=>a.cx-b.cx))if(s.it&&!seen.has(s.it)){seen.add(s.it);out.push(s.it);}
+  return out.length?out:[item];
+}
+function refFor(item,face){
+  if(face)for(const r of face.rows)for(const s of r.seq)if(s.it===item&&s.ref)return s.ref;
+  return (item.meshes||[]).find(m=>m.visible)||null;
+}
+// 同じ棚の前・次の作品へ持ち替える（← → キー・< > ボタン）
+function navPreview(dir){
+  if(!pv||pv.phase!=='open')return;
+  const seq=pv.seq||[];if(seq.length<2)return;
+  const i=Math.max(0,seq.indexOf(pv.item)), next=seq[(i+dir+seq.length)%seq.length];
+  switchPreview(next,refFor(next,pv.face),dir);
+}
+function switchPreview(item,ref,dir=1){
+  if(!pv||pv.phase==='out'||!item||item===pv.item)return;
+  stopSampleMovie(); // 前後の作品・似た作品へ移るときも、先に動画を止める
+  fbHide();
+  if(pv.shelfMesh)pv.shelfMesh.visible=true;
+  pv.item=item;pv.shelfMesh=ref||null;setFrom(pv.from,pv.shelfMesh);
+  pv.face=faceOf(item,pv.shelfMesh)||pv.face;pv.seq=shelfSeq(pv.face,item);
+  const old=pv.mesh.material;pv.mesh.material=pvMaterials(item);disposePvMats(old);
+  const og=pv.mesh.geometry;pv.mesh.geometry=pvGeometry(item);if(og!==CASE_GEO&&og!==pv.mesh.geometry)og.dispose();
+  const d=pvDims(item);Object.assign(pv,{w:d.w,h:d.h,d:d.d,spread:d.spread,showBack:undefined,vel:0,velT:0,drag:null});
+  pv.yaw=0.22-dir*1.4;pv.flip={from:pv.yaw,to:0.22,t:0,tFrom:pv.tilt,tTo:0.06}; // 横から差し替わる動き
+  $('pvDrawer').classList.add('hidden');
+  fillDetail();layoutDv();loadPvImage(item);mainDirty=true;
 }
 function closePreview(){
-  stopSampleMovie(); // 「棚に戻す」「×」「ESC」「棚へ案内」のどれで閉じても、先に動画を止める
+  stopSampleMovie(); // 「×」「ESC」「検索へ移る」のどれで閉じても、先に動画を止める
   if(!pv||pv.phase==='out')return;
-  pv.phase='out';pv.t=0;
+  pv.phase='out';pv.t=0;pv.mesh.visible=true;
   pv.outFrom={p:pv.mesh.position.clone(),q:pv.mesh.quaternion.clone()};
-  $('pvui').classList.add('hidden');canvas.classList.remove('dim');document.body.classList.remove('pvopen');mainDirty=true;
+  $('pvui').classList.add('hidden');fbHide();document.body.classList.remove('pvopen');
+  bgBlur(false);
+  plainRestoreT=setTimeout(()=>setPlainShelves(false),270); // ぼかしが消えてから、棚のパッケージ画像を元に戻す
+  mainDirty=true;
 }
 function finishPreview(){
   stopSampleMovie();
@@ -2072,8 +2165,8 @@ function finishPreview(){
 function pvUpdate(dt,now){
   if(!pv)return;
   pvRig.position.copy(camera.position);pvRig.quaternion.copy(camera.quaternion);
-  if(pv.flip){pv.flip.t=Math.min(1,pv.flip.t+dt/0.7);pv.yaw=pv.flip.from+(pv.flip.to-pv.flip.from)*easeInOut(pv.flip.t);if(pv.flip.t>=1)pv.flip=null;}
-  else if(!pv.drag){pv.yaw+=pv.vel*dt;pv.vel*=Math.pow(0.04,dt);pv.tilt+=(0.06-pv.tilt)*Math.min(1,dt*3);}
+  if(pv.flip){const f=pv.flip;f.t=Math.min(1,f.t+dt/0.7);const e=easeInOut(f.t);pv.yaw=f.from+(f.to-f.from)*e;if(f.tFrom!=null)pv.tilt=f.tFrom+(f.tTo-f.tFrom)*e;if(f.t>=1)pv.flip=null;}
+  else if(!pv.drag){pv.yaw+=pv.vel*dt;pv.vel*=Math.pow(0.04,dt);pv.tilt+=pv.velT*dt;pv.velT*=Math.pow(0.04,dt);} // 縦横とも360度。手を離すと慣性で少し回って止まる
   pvTarget(pv.target);
   const M=pv.mesh;
   if(pv.phase==='in'){
@@ -2091,68 +2184,122 @@ function pvUpdate(dt,now){
     M.position.lerpVectors(pv.outFrom.p,to.p,e);M.quaternion.slerpQuaternions(pv.outFrom.q,to.q,e);
     if(pv.t>=1){finishPreview();return;}
   }
-  const back=Math.cos(pv.yaw)<0;
-  if(back!==pv.showBack){pv.showBack=back;$('pvFlip').textContent=back?'🔄 表に戻す':(pv.spread?'🔄 裏返してウラ面を見る':'🔄 裏返して作品データを見る');}
+  const back=pvFacingBack();
+  if(back!==pv.showBack){pv.showBack=back;$('pvFlip').textContent=back?'↻ オモテ面を見る':'↻ 裏面を見る';}
 }
-// ドラッグで回転
-pvCanvas.addEventListener('pointerdown',e=>{if(!pv||pv.phase!=='open')return;pv.drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};pv.vel=0;pv.flip=null;pvCanvas.style.cursor='grabbing';try{pvCanvas.setPointerCapture(e.pointerId);}catch{}});
-pvCanvas.addEventListener('pointermove',e=>{if(!pv||!pv.drag||e.pointerId!==pv.drag.id)return;const dx=e.clientX-pv.drag.x,dy=e.clientY-pv.drag.y;const now=performance.now();const dt=Math.max(1,now-pv.drag.t)/1000;
-  pv.yaw+=dx*0.011;pv.tilt=clamp(pv.tilt+dy*0.006,-0.6,0.6);pv.vel=clamp(dx*0.011/dt*0.35,-5,5);pv.drag.x=e.clientX;pv.drag.y=e.clientY;pv.drag.t=now;pv.lastMove=now;});
-const endPv=e=>{if(pv&&pv.drag&&e.pointerId===pv.drag.id){pv.drag=null;pvCanvas.style.cursor='';if(performance.now()-pv.lastMove>120)pv.vel=0;}};
-pvCanvas.addEventListener('pointerup',endPv);pvCanvas.addEventListener('pointercancel',endPv);
-$('pvFlip').onclick=()=>{if(!pv||pv.phase!=='open')return;const from=pv.yaw;const back=Math.cos(from)<0;
-  // 表/裏が正面に来るよう最寄りの角度へ（3/4の角度は保つ）
-  const base=Math.round((from-(back?Math.PI:0))/(2*Math.PI))*2*Math.PI+(back?Math.PI:0);
-  const offset=clamp(from-base,-0.6,0.6);
-  pv.flip={from,to:base+Math.PI+offset,t:0};pv.vel=0;};
-$('pvBack').onclick=closePreview;
-$('pvGuide').onclick=()=>{if(!pv)return;const it=pv.item;closePreview();setTimeout(()=>guideTo(it),620);};$('pvX').onclick=closePreview;
+// いま正面に向いているのがウラ面か（ケースのオモテ面の向きがカメラと反対）
+function pvFacingBack(){_q.setFromEuler(_e.set(pv.tilt,pv.yaw,0,'XYZ'));return _r.set(0,0,1).applyQuaternion(_q).z<0;}
+// ドラッグ／スワイプで回転（中央の枠の上で。左右＝Y軸、上下＝X軸）
+const dvStage=$('dvStage');
+dvStage.addEventListener('pointerdown',e=>{if(!pv||pv.phase!=='open'||e.target.closest('.dv-arrow')||!pv.mesh.visible)return;
+  pv.drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};pv.vel=0;pv.velT=0;pv.flip=null;dvStage.classList.add('grab');try{dvStage.setPointerCapture(e.pointerId);}catch{}});
+dvStage.addEventListener('pointermove',e=>{if(!pv||!pv.drag||e.pointerId!==pv.drag.id)return;
+  const dx=e.clientX-pv.drag.x,dy=e.clientY-pv.drag.y,now=performance.now(),dt=Math.max(1,now-pv.drag.t)/1000;
+  pv.yaw+=dx*0.011;pv.tilt+=dy*0.011;pv.vel=clamp(dx*0.011/dt*0.35,-5,5);pv.velT=clamp(dy*0.011/dt*0.35,-5,5);
+  pv.drag.x=e.clientX;pv.drag.y=e.clientY;pv.drag.t=now;pv.lastMove=now;});
+const endPv=e=>{if(pv&&pv.drag&&e.pointerId===pv.drag.id){pv.drag=null;dvStage.classList.remove('grab');if(performance.now()-pv.lastMove>120){pv.vel=0;pv.velT=0;}}};
+dvStage.addEventListener('pointerup',endPv);dvStage.addEventListener('pointercancel',endPv);
+// 裏面／オモテ面を見る：イージングで180度回し、上下の傾きはまっすぐに戻す
+$('pvFlip').onclick=()=>{if(!pv||pv.phase!=='open'||!pv.mesh.visible)return;
+  const near=(v,base)=>base+Math.round((v-base)/(2*Math.PI))*2*Math.PI;
+  const toBack=!pvFacingBack();
+  pv.flip={from:pv.yaw,to:near(pv.yaw,toBack?Math.PI+0.22:0.22),t:0,tFrom:pv.tilt,tTo:near(pv.tilt,0.06)};pv.vel=0;pv.velT=0;};
+$('pvX').onclick=closePreview;
+$('dvPrev').onclick=()=>navPreview(-1);
+$('dvNext').onclick=()=>navPreview(1);
 $('pvPop').onclick=()=>{const d=$('pvDrawer');const open=d.classList.contains('hidden');d.classList.toggle('hidden',!open);$('pvPop').classList.toggle('on',open);if(open)renderPopDrawer();};
+$('dvMore').onclick=()=>{const o=$('dvIntro').classList.toggle('open');$('dvMore').textContent=o?'閉じる':'続きを読む';};
+$('dvCast').onclick=e=>{const b=e.target.closest('.dv-actor');if(b)searchFromDetail(b.dataset.name);};
+$('dvCastMore').onclick=()=>{const n=pv&&(pv.item.cast||[])[0];if(n)searchFromDetail(n);};
+$('dvWish').onclick=()=>{if(pv)toggleWish(pv.item);};
+$('dvSim').onclick=e=>{const b=e.target.closest('.dv-sim');if(!b||!pv)return;
+  const x=S.items.find(i=>i.key===b.dataset.k)||(S.catalog||[]).find(i=>i.key===b.dataset.k);
+  if(x)switchPreview(x,refFor(x,faceOf(x,null)),1);};
+addEventListener('resize',()=>{if(pv)layoutDv();});
 const PV_STATIC='出演者監督メーカーレーベルシリーズジャンル収録時間発売日品番分見本ケース（架空）です。APIに接続すると、ここに作品データが並びます。作品データはありません。DATA : FANZA WebサービスSAMPLE CASE';
 function pvText(it){return [it.title,factList(it).flat().join(''),PV_STATIC];}
-function fillPanel(){
-  const it=pv.item;
+// 作品紹介：DMMの説明文（あらすじ）は使わず、APIの事実データだけをつないだ文（作り話はしない）
+function introText(it){
+  if(it.src!=='api')return it.src==='sample'?'見本ケース（架空）のため、作品データはありません。':'作品データはありません。';
+  const s=[], g=(it.genres||[]).slice(0,2).join('・'), mk=(it.makers||[])[0];
+  if(mk||g)s.push(`${mk?`${mk}の`:''}${g||'映像'}作品です。`);
+  const c=it.cast||[];if(c.length)s.push(`出演は${c.slice(0,3).join('、')}${c.length>3?`ほか${c.length-3}名`:''}。`);
+  if((it.directors||[])[0])s.push(`監督は${it.directors[0]}。`);
+  if((it.series||[])[0])s.push(`シリーズ「${it.series[0]}」の作品です。`);
+  if((it.labels||[])[0])s.push(`レーベルは${it.labels[0]}。`);
+  const when=it.dateDisplay?`${it.dateDisplay}から配信`:'', len=it.min?`収録時間は${it.min}分`:'';
+  if(when||len)s.push(`${when}${when&&len?'、':''}${len}です。`);
+  return s.join('')||'作品データはありません。';
+}
+function fillDetail(){
+  const it=pv.item, api=it.src==='api', gs=it.genres||[];
   $('pvTitle').textContent=it.title;
-  const rows=factList(it);
-  $('pvMeta').innerHTML=rows.length
-    ?`<dl class="pvfacts">${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`
-    :`<p class="pvempty">${it.src==='sample'?'見本ケース（架空）のため、作品データはありません。':'作品データはありません。'}</p>`;
-  // パッケージ画像：<img> をそのまま表示（切り抜き・加工・文字の重ね描きなし）。枠の比率は読み込んだ画像の naturalWidth/naturalHeight に合わせる
-  const fig=$('pvJacket');fig.innerHTML='';fig.classList.add('hidden');fig.style.aspectRatio='';
-  if(it.poster){
-    const im=new Image();im.alt=`${it.title}（パッケージ画像）`;im.decoding='async';
-    im.onload=()=>{if(!pv||pv.item!==it||!im.naturalWidth)return;fig.style.aspectRatio=`${im.naturalWidth} / ${im.naturalHeight}`;fig.style.setProperty('--ar',String(im.naturalWidth/im.naturalHeight));fig.classList.remove('hidden');};
-    im.onerror=()=>fig.classList.add('hidden');
-    im.src=it.poster;fig.appendChild(im);
+  const hd=gs.some(g=>/4K|8K/i.test(g))?'4K配信':gs.some(g=>/ハイビジョン/.test(g))?'HD配信':'';
+  $('dvSub').textContent=(api?[it.year&&`${it.year}年`,it.min&&`${it.min}分`,hd]:['見本ケース（架空）']).filter(Boolean).join(' ・ ');
+  // 観る・購入：APIの affiliateURL（新しいタブ・sponsored）
+  for(const a of [$('dvGo'),$('dvCta')]){
+    if(it.link){a.href=it.link;a.classList.remove('off');a.removeAttribute('aria-disabled');a.tabIndex=0;}
+    else{a.removeAttribute('href');a.classList.add('off');a.setAttribute('aria-disabled','true');a.tabIndex=-1;}
   }
-  $('pvNote').textContent=it.src==='api'?'作品データ・画像：FANZA Webサービス':'';
-  let svcs='';
-  if(it.link)svcs=`<a class="golink" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer sponsored">FANZAで作品を見る<small>【PR】FANZAの作品ページが新しいタブで開きます ↗</small></a>`;
-  else svcs=`<span class="nolink">${it.src==='sample'?'見本ケース（架空）のため、リンクはありません':'この作品はリンクなし'}</span>`;
-  $('pvSvcs').innerHTML=svcs;
+  $('dvCtaSub').textContent=it.link?(it.price?`動画配信中 / ${it.price}`:'FANZA公式ページで詳細を見る'):(it.src==='sample'?'見本ケース（架空）のため、リンクはありません':'この作品はリンクなし');
+  // 作品紹介（4行。長いときだけ「続きを読む」）
+  const intro=$('dvIntro'),more=$('dvMore');intro.textContent=introText(it);intro.classList.remove('open');more.textContent='続きを読む';more.classList.add('hidden');
+  requestAnimationFrame(()=>more.classList.toggle('hidden',intro.scrollHeight<=intro.clientHeight+2));
+  // 監督・出演女優（顔写真は使わず、名前の1文字目）
+  const dir=api?(it.directors||[])[0]:null;$('dvDirSec').classList.toggle('hidden',!dir);$('dvDir').textContent=dir||'';
+  const cast=api?(it.cast||[]).slice(0,12):[];$('dvCastSec').classList.toggle('hidden',!cast.length);
+  $('dvCast').innerHTML=cast.map((n,i)=>`<button type="button" class="dv-actor" data-name="${esc(n)}" title="「${esc(n)}」で店内を探す"><span class="dv-avatar" aria-hidden="true">${esc([...n][0]||'？')}</span><b>${esc(n)}</b><small>${i===0?'主演':i===1?'共演':'出演'}</small></button>`).join('');
+  // 作品詳細
+  const rows=api?[['発売日',it.dateDisplay],['メーカー',(it.makers||[])[0]],['ジャンル',gs.slice(0,3).join(', ')],['品番',it.contentId||it.pid]].filter(([,v])=>v):[];
+  $('dvFacts').innerHTML=rows.length?rows.map(([k,v])=>`<div class="dv-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')
+    :`<p class="dv-empty">${it.src==='sample'?'見本ケース（架空）のため、作品データはありません。':'作品データはありません。'}</p>`;
   renderSampleMovie(it);
+  renderWish(it);
+  renderSimilar(it);
   $('pvPopN').textContent=popsFor(it).length;
+  $('pvNote').textContent=api?`作品データ・画像：FANZA Webサービス${it.price?'（価格は取得時点のものです）':''}`:'';
+  const many=(pv.seq||[]).length>1;$('dvPrev').classList.toggle('hidden',!many);$('dvNext').classList.toggle('hidden',!many);
   pv.showBack=undefined;
   if(!$('pvDrawer').classList.contains('hidden'))renderPopDrawer();
 }
-// ---- サンプル動画（DMM公式プレイヤーを iframe で表示。動画は中継しない） ----
+// 女優名などで店内を探す：詳細画面を閉じてから棚を入れ替える
+async function searchFromDetail(kw){
+  if(!kw)return;
+  closePreview();
+  while(pv)await sleep(80);
+  $('sq').value=kw;reloadShelves(kw,0);
+}
+// 気になるリスト（このブラウザだけに保存）
+const WISH_KEY='yv_wish';
+function wishList(){try{const a=JSON.parse(localStorage.getItem(WISH_KEY)||'[]');return Array.isArray(a)?a:[];}catch{return [];}}
+function toggleWish(it){const a=wishList(),i=a.indexOf(it.key);if(i>=0)a.splice(i,1);else a.push(it.key);try{localStorage.setItem(WISH_KEY,JSON.stringify(a.slice(-500)));}catch{}renderWish(it);}
+function renderWish(it){const on=wishList().includes(it.key),b=$('dvWish');b.textContent=on?'✓ 気になるリスト登録済み':'＋ 気になるリストに追加';b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));}
+// 似た作品：取得済みの作品から、同じ出演者（重め）・同じジャンルが多い順に最大4本
+function similarItems(it,n=4){
+  const cast=new Set(it.cast||[]), gen=new Set(it.genres||[]), pool=new Map();
+  for(const x of [...S.items,...(S.catalog||[])])if(x&&x.key!==it.key&&x.src===it.src&&!pool.has(x.key))pool.set(x.key,x);
+  return [...pool.values()].map(x=>({x,s:(x.cast||[]).filter(c=>cast.has(c)).length*3+(x.genres||[]).filter(g=>gen.has(g)).length}))
+    .filter(o=>o.s>0).sort((a,b)=>b.s-a.s||hashStr(a.x.key+it.key)-hashStr(b.x.key+it.key)).slice(0,n).map(o=>o.x);
+}
+function renderSimilar(it){
+  const list=similarItems(it);$('dvSimSec').classList.toggle('hidden',!list.length);
+  // サムネイルは公式画像をそのまま（object-fit:contain、切り抜き・文字の重ね描きなし）
+  $('dvSim').innerHTML=list.map(x=>`<button type="button" class="dv-sim" data-k="${esc(x.key)}"><span class="dv-thumb">${x.posterSmall?`<img src="${esc(x.posterSmall)}" alt="" loading="lazy" decoding="async">`:''}</span><span class="dv-simt"><b>${esc(x.title)}</b><small>${esc([x.year,x.min&&`${x.min}分`].filter(Boolean).join(' ・ '))}</small></span></button>`).join('');
+}
+// ---- サンプル動画（DMM公式プレイヤーを iframe で表示。動画は中継しない。押したときだけ読み込む） ----
 function renderSampleMovie(it){
   stopSampleMovie();
-  const box=$('pvMovie');box.innerHTML='';
-  box.classList.toggle('hidden',!it.movie); // 動画がある作品だけボタンを出す（見本の棚・動画なしの作品は出さない）
+  const sec=$('pvMovie');sec.innerHTML='';
+  sec.classList.toggle('hidden',!it.movie); // 動画がある作品だけ（見本の棚・動画なしの作品はセクションごと出さない）
   if(!it.movie)return;
-  const {url,width,height}=it.movie;
-  box.innerHTML=`<button type="button" class="smbtn" id="smToggle" aria-expanded="false" aria-controls="smBox">▶ サンプル動画を見る</button>
-    <div class="smbox hidden" id="smBox">
-      <div class="smframe" id="smFrame" style="aspect-ratio:${width} / ${height}"></div>
-      <a class="smtab" href="${esc(url)}" target="_blank" rel="noopener noreferrer sponsored">別タブでサンプル動画を再生する ↗</a>
-      <p class="smnote">再生されない場合は、上のリンクから別タブでご覧ください（DMM公式プレイヤー）。</p>
-    </div>`;
-  $('smToggle').onclick=()=>{if($('smFrame').querySelector('iframe'))stopSampleMovie();else openSampleMovie(it);};
+  sec.innerHTML=`<h3 class="dv-h">サンプル動画</h3>
+    <div class="smframe" id="smFrame"><button type="button" class="smplay" id="smToggle">▶ サンプル動画を再生</button></div>
+    <a class="smtab" href="${esc(it.movie.url)}" target="_blank" rel="noopener noreferrer sponsored">別タブでサンプル動画を再生する ↗</a>`;
+  $('smToggle').onclick=()=>openSampleMovie(it);
 }
 function openSampleMovie(it){
-  const box=$('smBox'),frame=$('smFrame');
-  if(!box||!frame||!it.movie||!pv||pv.item!==it)return;
+  const frame=$('smFrame');
+  if(!frame||!it.movie||!pv||pv.item!==it)return;
   stopSampleMovie();
   const f=document.createElement('iframe');
   f.title=`${it.title}：サンプル動画（DMM公式プレイヤー）`;
@@ -2163,15 +2310,12 @@ function openSampleMovie(it){
   f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-storage-access-by-user-activation');
   f.src=it.movie.url;
   frame.appendChild(f);
-  box.classList.remove('hidden');
-  const t=$('smToggle');t.textContent='■ サンプル動画を閉じる';t.setAttribute('aria-expanded','true');
-  box.scrollIntoView({block:'nearest'});
+  const t=$('smToggle');if(t)t.classList.add('hidden');
 }
 // 音声が裏で鳴り続けないよう、iframe の src を about:blank にしてから DOM から取り除く
 function stopSampleMovie(){
   document.querySelectorAll('#pvMovie iframe').forEach(f=>{try{f.src='about:blank';}catch{}f.remove();});
-  const box=$('smBox');if(box)box.classList.add('hidden');
-  const t=$('smToggle');if(t){t.textContent='▶ サンプル動画を見る';t.setAttribute('aria-expanded','false');}
+  const t=$('smToggle');if(t)t.classList.remove('hidden');
 }
 window.yvStopSampleMovie=stopSampleMovie; // トップページの「店を出る」から呼ぶ
 addEventListener('pagehide',stopSampleMovie);
@@ -2207,7 +2351,10 @@ function openSheet(id){$(id).classList.remove('hidden');}
 function closeSheet(id){$(id).classList.add('hidden');}
 document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');if(c)closeSheet(c.dataset.close);});
 for(const id of ['chat','map'])$(id).addEventListener('click',e=>{if(e.target.id===id)closeSheet(id);});
-addEventListener('keydown',e=>{if(e.key==='Escape'){if(pv)closePreview();['chat','map'].forEach(closeSheet);closeList();}});
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(pv)closePreview();['chat','map'].forEach(closeSheet);closeList();}
+  else if(pv&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();navPreview(e.key==='ArrowLeft'?-1:1);}
+});
 
 $('bMap').onclick=()=>{
   $('mapList').innerHTML=S.faces.map((f,i)=>`<button class="btn maprow" data-f="${i}"><span><i style="background:${f.color}"></i>${esc(f.label)}</span><span class="meta">${f.items.length}作品</span></button>`).join('')

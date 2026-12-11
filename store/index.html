@@ -71,26 +71,64 @@
   <button class="glass" id="bExit" aria-label="入口に戻る">🚪<span>入口</span></button>
 </nav>
 
-<!-- 手に取ったときの表示（作品データはAPIの事実データだけ） -->
+<!-- 手に取ったときの詳細画面（作品データはAPIの事実データだけ。あらすじ・レビューは表示しない）
+     重なり順：店内（無地にしてぼかす）→ 暗幕 → カード → 3Dケース（#pvc）→ 閉じる → PR表記・クレジット -->
 <div id="pvui" class="hidden">
-  <div class="pvtop"><span class="pvhint glass">↔ ドラッグで回転</span><button id="pvX" class="round glass" aria-label="棚に戻す">✕</button></div>
-  <div class="pvbottom">
-    <button id="pvFlip" class="glass">🔄 裏返して作品データを見る</button>
-    <div class="pvp glass">
-      <div class="pvt" id="pvTitle"></div>
-      <figure class="pvjacket hidden" id="pvJacket"></figure>
-      <div class="pvmeta" id="pvMeta"></div>
-      <div class="pvs" id="pvSvcs"></div>
-      <div class="pvmovie hidden" id="pvMovie"></div>
-      <div class="pvnote" id="pvNote"></div>
-      <div class="pva">
-        <button id="pvPop" class="act">📝<span>POP <b id="pvPopN">0</b></span></button>
-        <button id="pvGuide" class="act">📍<span>棚へ案内</span></button>
-        <button id="pvBack" class="act">↩︎<span>棚に戻す</span></button>
+  <div class="dv-vignette"></div>
+  <div class="dv-wrap" id="dvWrap">
+    <aside class="dv-card dv-left" aria-label="作品の情報">
+      <section id="dvIntroSec">
+        <h3 class="dv-h">作品紹介</h3>
+        <p class="dv-intro" id="dvIntro"></p>
+        <button type="button" class="dv-more" id="dvMore">続きを読む</button>
+      </section>
+      <section id="dvDirSec" class="dv-mt16">
+        <h3 class="dv-h dv-h0">監督</h3>
+        <div class="dv-val" id="dvDir"></div>
+      </section>
+      <section id="dvCastSec">
+        <div class="dv-castbar"><h3 class="dv-h dv-h0">出演女優</h3><button type="button" class="dv-castmore" id="dvCastMore">出演女優をもっと見る →</button></div>
+        <div class="dv-cast" id="dvCast"></div>
+      </section>
+      <section class="dv-facts">
+        <h3 class="dv-h">作品詳細</h3>
+        <dl id="dvFacts"></dl>
+      </section>
+    </aside>
+    <div class="dv-center" id="dvCenter">
+      <div class="dv-stage" id="dvStage" title="ドラッグで回転">
+        <img id="dvFallback" class="dv-fallback hidden" alt="">
+        <button type="button" class="dv-arrow prev" id="dvPrev" aria-label="前の作品">&lt;</button>
+        <button type="button" class="dv-arrow next" id="dvNext" aria-label="次の作品">&gt;</button>
       </div>
-      <div id="pvDrawer" class="hidden"></div>
+      <div class="dv-dock" id="dvDock">
+        <div class="dv-title" id="pvTitle"></div>
+        <div class="dv-sub" id="dvSub"></div>
+        <div class="dv-actions">
+          <a class="dv-go" id="dvGo" target="_blank" rel="noopener noreferrer sponsored">▶ FANZAで作品を見る ↗</a>
+          <button type="button" class="dv-flip" id="pvFlip">↻ 裏面を見る</button>
+        </div>
+      </div>
     </div>
+    <aside class="dv-card dv-right" aria-label="観る・購入">
+      <section>
+        <h3 class="dv-h dv-h10">観る・購入</h3>
+        <a class="dv-cta" id="dvCta" target="_blank" rel="noopener noreferrer sponsored"><b>FANZAで作品を見る ↗</b><small id="dvCtaSub"></small></a>
+      </section>
+      <section class="hidden" id="pvMovie"></section>
+      <section class="dv-wishsec">
+        <button type="button" class="dv-wish" id="dvWish" aria-pressed="false">＋ 気になるリストに追加</button>
+        <button type="button" class="dv-pop" id="pvPop">📝 手書きPOPを見る・書く（<b id="pvPopN">0</b>）</button>
+        <div id="pvDrawer" class="hidden"></div>
+      </section>
+      <section id="dvSimSec">
+        <h3 class="dv-simh">似た作品（おすすめ）</h3>
+        <div id="dvSim"></div>
+      </section>
+      <p class="dv-note" id="pvNote"></p>
+    </aside>
   </div>
+  <button type="button" id="pvX" class="dv-close" aria-label="閉じる">×</button>
 </div>
 
 <!-- 店員 -->

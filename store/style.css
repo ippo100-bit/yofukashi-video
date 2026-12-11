@@ -9,11 +9,9 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:"Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
 canvas.view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #c{transition:filter .5s ease}
-#c.dim{visibility:hidden} /* 手に取っている間は背景の店内を隠す（棚の画像にぼかし等の加工をかけない） */
 #pvc{z-index:12;pointer-events:none}
 body.pvopen #hud,body.pvopen #dock,body.pvopen #hint{opacity:0;pointer-events:none}
 #hud,#dock{transition:opacity .3s}
-#pvc.on{pointer-events:auto;cursor:grab}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
 a{color:inherit}
 .hidden{display:none!important}
@@ -130,32 +128,15 @@ details p{margin:6px 0;line-height:1.6}
 .maprow i{display:inline-block;width:4px;height:16px;border-radius:2px;margin-right:10px;vertical-align:-3px}
 
 /* ---------- preview ---------- */
-#pvui{position:fixed;inset:0;z-index:13;pointer-events:none}
-#pvui > *{pointer-events:auto}
-.pvtop{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
-.pvtop > *{pointer-events:auto}
-.pvhint{font-size:11.5px;color:#cfd5e2;padding:7px 12px;border-radius:999px}
 .round{width:40px;height:40px;border-radius:50%;font-size:16px}
-.pvbottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
-.pvbottom > *{pointer-events:auto}
-#pvFlip{padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:700;transition:transform .15s}
-#pvFlip:active{transform:scale(.96)}
-.pvp{width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 12px);background:var(--glass2);max-height:58vh;overflow:auto;scrollbar-width:none}
-@media(min-width:700px){.pvp{margin-bottom:16px;border-radius:20px}}
-.pvt{font-size:17px;font-weight:900;line-height:1.35}
-.pvmeta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;color:var(--sub);font-size:12px}
 .tag{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line2);color:#cdd3df}
 .tag.red{border-color:rgba(255,120,120,.5);color:#ff9b9b}
-.pvs{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:2px;scrollbar-width:none}
 .sbtn{flex:none;display:flex;align-items:center;gap:7px;padding:8px 12px 8px 10px;border-radius:10px;font-size:12.5px;font-weight:700;text-decoration:none;background:rgba(255,255,255,.05);border:1px solid var(--line2)}
 .sbtn i{width:3px;height:16px;border-radius:2px;background:var(--c,#888)}
 .sbtn small{color:var(--sub);font-weight:500}
-.pvnote{font-size:10.5px;color:var(--mut);margin-top:6px}
-.pva{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .act{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:18px;text-decoration:none}
 .act span{font-size:11.5px;color:#d7dbe4;font-weight:700}
 .act.on{border-color:rgba(255,181,71,.6);background:rgba(255,181,71,.1)}
-#pvDrawer{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line2)}
 
 /* ---------- POP (HTML) ---------- */
 .popc{position:relative;font-family:Yomogi,cursive;color:#1b1b1b;background:var(--pp);border:4px solid var(--pf);border-radius:6px;padding:16px 14px 10px;margin:14px 4px 8px;box-shadow:3px 4px 0 rgba(0,0,0,.35);transform:rotate(var(--r,-1.2deg));font-size:17px;line-height:1.45;text-shadow:0 0 .4px #1b1b1b,0 0 .4px #1b1b1b}
@@ -171,14 +152,12 @@ details p{margin:6px 0;line-height:1.6}
 .btn{white-space:nowrap}
 @media (max-width:440px){.svcs{grid-template-columns:repeat(2,1fr)}.svc{font-size:12.5px}
   .lhead{flex-wrap:wrap}.ltitle b{display:block;font-size:18px}#lClose{padding:8px 12px;font-size:13px}}
-#c{filter:contrast(1.06) saturate(.9)}
 .svc{white-space:nowrap}
 .svc span{display:block;overflow:hidden;text-overflow:ellipsis}
 .stock{display:inline-flex;align-items:center;gap:8px;margin:12px 0 2px;padding:6px 12px;border-radius:999px;background:rgba(255,181,71,.1);border:1px solid rgba(255,181,71,.35);font-size:12px;font-weight:700;color:#ffd79a}
 .stock .dot{width:7px;height:7px;border-radius:50%;background:#6ee08a;box-shadow:0 0 8px #6ee08a}
 .stock.busy .dot{background:var(--acc);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.25}}
-.pva{grid-template-columns:repeat(4,1fr)}
 .act span{font-size:11px}
 /* list view */
 #list{position:fixed;inset:0;z-index:16;overflow:auto;background:rgba(9,11,18,.93);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 90px)}
@@ -202,7 +181,6 @@ details p{margin:6px 0;line-height:1.6}
 .ldots{display:flex;gap:3px}.ldots i{width:6px;height:6px;border-radius:50%}
 
 /* 右上の「年齢確認リセット」と重ならないよう、右上に置くUIを少し下げる */
-.pvtop{top:calc(env(safe-area-inset-top) + 36px)}
 #list{padding-top:calc(env(safe-area-inset-top) + 34px)}
 
 /* =====================================================================
@@ -285,21 +263,7 @@ details p{margin:6px 0;line-height:1.6}
 /* ---- 年齢確認（店先の張り紙） ---- */
 
 /* ---- 手に取ったパッケージ（作品札） ---- */
-.pvp{background:var(--paper);color:var(--ink);border-radius:2px;border:0;box-shadow:0 12px 30px rgba(0,0,0,.55);transform:none}
-.pvt{color:var(--ink);font-family:"Dela Gothic One",sans-serif;font-weight:400}
-.pvmeta{color:var(--ink2)}
-.pvmeta .tag{border-radius:2px}
-.pvnote{color:#7d6a4c}
-.golink{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:56px;margin:4px 0 6px;border-radius:3px;background:var(--red);color:#fff6e4;text-decoration:none;
-  font:700 18px "Zen Kaku Gothic New",sans-serif;letter-spacing:.04em;box-shadow:0 4px 0 #6c2214}
-.golink small{font-size:11.5px;font-weight:500;opacity:.85}
-.golink:active{transform:translateY(3px);box-shadow:0 1px 0 #6c2214}
-.nolink{display:block;color:#7d6a4c;font-size:12.5px;margin:4px 0}
-.pva .act{border-radius:2px;background:#d9c899;color:var(--ink);border:1px solid #a48b5c;min-height:48px}
-.pva .act span{color:var(--ink2)}
-#pvFlip{border-radius:2px;background:var(--wood2);color:var(--txt);min-height:44px}
 .round{border-radius:2px}
-.pvhint{border-radius:2px}
 
 /* ---- シート（店員・棚の一覧）＝ノートの切れ端 ---- */
 .sheet .in{background:var(--paper);color:var(--ink);border-radius:2px 2px 0 0;border:0;box-shadow:0 -10px 30px rgba(0,0,0,.5)}
@@ -371,7 +335,6 @@ html.standalone #prbar{display:flex;flex-wrap:wrap;align-items:center;justify-co
 #prbar strong{color:#ffb547}
 #credit a,.scredit a{color:#ffd77a}
 html.standalone #hud{top:var(--sb)}
-html.standalone .pvtop{top:calc(env(safe-area-inset-top) + var(--sb) + 12px)}
 html.standalone #start{padding-top:calc(env(safe-area-inset-top) + var(--sb) + 14px)}
 html.standalone #list{top:var(--sb)}
 @media (max-width:600px){html.standalone{--sb:44px}}
@@ -379,35 +342,6 @@ html.standalone #list{top:var(--sb)}
 .apinote.hidden{display:none}
 .scredit{margin:8px 0 0;font-size:11.5px;color:#7d6a4c}
 .scredit a{color:var(--red)}
-/* 詳細パネル：パッケージ画像（そのまま表示。枠の比率は画像の naturalWidth/naturalHeight に合わせる） */
-.pvjacket{--jh:120px;margin:8px 0 4px;width:min(100%,calc(var(--jh) * var(--ar,0.7)));background:#0d0e12;line-height:0}
-.pvjacket.hidden{display:none}
-.pvjacket img{display:block;width:100%;height:auto;object-fit:contain}
-.pvfacts{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0 0;font-size:12.5px;line-height:1.5}
-.pvfacts dt{color:#7d6a4c;font-weight:700;white-space:nowrap}
-.pvfacts dd{margin:0;color:var(--ink);word-break:break-word}
-.pvempty{margin:6px 0 0;font-size:12.5px;color:#7d6a4c}
-.pvmeta{display:block}
-/* 手に取っている間のパネル：縦長の画面では下、横長の広い画面では右側に置き、3Dのケース（画像）に重ならないようにする */
-.pvp{max-height:46vh}
-@media (min-width:900px) and (min-aspect-ratio:1/1){
-  .pvbottom{left:auto;right:16px;top:calc(env(safe-area-inset-top) + 64px);bottom:16px;width:min(420px,38vw);justify-content:flex-end;align-items:stretch}
-  .pvbottom #pvFlip{align-self:center}
-  .pvp{flex:0 1 auto;min-height:0;max-height:none;border-radius:4px}
-  .pvjacket{--jh:200px}
-  html.standalone .pvbottom{top:calc(env(safe-area-inset-top) + var(--sb) + 64px)}
-}
-/* サンプル動画（購入ボタンの下。パッケージ画像には重ならない） */
-.pvmovie{margin-top:8px}
-.pvmovie.hidden{display:none}
-.smbtn{width:100%;min-height:42px;padding:8px 12px;border:2px solid var(--ink);border-radius:4px;background:#fff8e6;color:var(--ink);font:900 14px "Zen Kaku Gothic New",sans-serif;cursor:pointer}
-.smbtn:hover{background:#ffefc2}
-.smbox{margin-top:8px}
-.smbox.hidden{display:none}
-.smframe{position:relative;width:100%;background:#000;border-radius:3px;overflow:hidden}
-.smframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
-.smtab{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:var(--red)}
-.smnote{margin:4px 0 0;font-size:11.5px;color:#7d6a4c}
 /* コーナー案内（検索バーの下）：並び替えとフロア */
 #hud{flex-wrap:wrap}
 #cornerbar{pointer-events:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;order:3;flex-basis:100%;max-width:max-content;margin:6px 96px 0 auto;padding:6px 8px;border-radius:3px;background:#1c120b;border:2px solid #5b3b22;box-shadow:inset 0 0 0 2px #120a05,0 4px 0 #0c0603}
@@ -426,3 +360,123 @@ html.standalone #list{top:var(--sb)}
   #cornerbar .cb-floors button{min-width:48px;padding:0 6px;font-size:12.5px}
 }
 .lrank{font-size:10px;font-weight:900;padding:2px 6px;border-radius:3px;background:#f6c945;color:#3a2a00}
+
+/* =====================================================================
+   商品詳細（手に取ったとき）
+   重なり順：店内 #c（z1・無地にしてからぼかす）→ 暗幕（z20）→ カード（z30）→ 3Dケース #pvc（z35・ぼかさない）
+            → 閉じる（z40）→ PR表記・クレジット #prbar（z200）
+   3Dケースはカードより手前なので、回したときもカードやボタンがパッケージ画像の上に重なることはない
+   ===================================================================== */
+#c{z-index:1}
+#c.bgblur{filter:blur(12px) brightness(.5);transition:filter .25s ease} /* 棚のケースは無地に差し替えてからぼかす（パッケージ画像には加工しない） */
+#pvc{z-index:35;pointer-events:none}
+.dv-vignette{position:fixed;inset:0;z-index:20;pointer-events:none;background:radial-gradient(circle,rgba(0,0,0,.15) 0%,rgba(0,0,0,.6) 100%)}
+.dv-wrap{position:fixed;inset:0;z-index:30;pointer-events:none;color:#fff;font-family:"Zen Kaku Gothic New",system-ui,sans-serif}
+.dv-wrap > *{pointer-events:auto}
+.dv-card{position:fixed;top:50%;transform:translateY(-50%);max-height:78vh;overflow-y:auto;padding:22px;
+  background:rgba(18,18,22,.78);-webkit-backdrop-filter:blur(20px)!important;backdrop-filter:blur(20px)!important;
+  border:1px solid rgba(255,255,255,.11);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.6);
+  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
+.dv-card::-webkit-scrollbar{width:4px}
+.dv-card::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:4px}
+.dv-card::-webkit-scrollbar-track{background:transparent}
+.dv-left{left:32px;width:clamp(300px,23vw,360px)}
+.dv-right{right:32px;width:clamp(310px,24vw,380px);max-height:min(78vh,calc(100vh - var(--sb,0px) - 48px))}
+html.standalone .dv-card{top:calc(50% + var(--sb) / 2);max-height:min(78vh,calc(100vh - var(--sb) - 32px))}
+.dv-card section{margin:0}
+.dv-h{margin:0 0 8px;font-size:12px;font-weight:500;color:rgba(255,255,255,.55);letter-spacing:.02em}
+.dv-h0{margin:0}
+.dv-h10{margin-bottom:10px}
+.dv-mt16{margin-top:16px!important}
+/* 左：作品紹介・監督・出演女優・作品詳細 */
+.dv-intro{margin:0;font-size:13px;line-height:1.65;color:rgba(255,255,255,.9);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.dv-intro.open{display:block;-webkit-line-clamp:unset}
+.dv-more{margin-top:4px;font-size:12px;color:rgba(255,255,255,.75);text-decoration:underline;text-underline-offset:2px}
+.dv-val{margin-top:4px;font-size:13.5px;color:#fff}
+.dv-castbar{display:flex;justify-content:space-between;align-items:center;margin-top:18px;margin-bottom:10px;gap:8px}
+.dv-castmore{font-size:11px;color:rgba(255,255,255,.6);white-space:nowrap}
+.dv-castmore:hover{color:#fff}
+.dv-cast{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
+.dv-actor{flex:0 0 64px;width:64px;text-align:center;color:#fff}
+.dv-avatar{width:48px;height:48px;border-radius:50%;margin:0 auto 6px;background:linear-gradient(135deg,#2c2c35,#1b1b22);border:1px solid rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:rgba(255,255,255,.85)}
+.dv-actor:hover .dv-avatar{border-color:rgba(255,255,255,.45)}
+.dv-actor b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px;line-height:1.3;color:#fff;word-break:break-all}
+.dv-actor small{display:block;margin-top:2px;font-size:10px;color:rgba(255,255,255,.48)}
+.dv-facts{border-top:1px solid rgba(255,255,255,.08);margin-top:18px!important;padding-top:14px}
+.dv-facts dl{margin:0}
+.dv-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:12.5px}
+.dv-row dt{color:rgba(255,255,255,.55);white-space:nowrap}
+.dv-row dd{margin:0;color:rgba(255,255,255,.92);text-align:right;word-break:break-word}
+.dv-empty{margin:0;font-size:12.5px;color:rgba(255,255,255,.55)}
+/* 中央：3Dケースの枠（ケースそのものは #pvc に描く）・左右の矢印・タイトルドック */
+.dv-center{position:fixed;top:0;bottom:0;left:calc(32px + clamp(300px,23vw,360px) + 8px);right:calc(32px + clamp(310px,24vw,380px) + 8px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+html.standalone .dv-center{top:var(--sb)}
+.dv-center > *{pointer-events:auto}
+.dv-stage{position:relative;flex:0 0 auto;width:38vh;height:54vh;touch-action:none;cursor:grab}
+.dv-stage.grab{cursor:grabbing}
+.dv-fallback{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block} /* 3D用に画像を読めないとき：公式画像をそのまま（切り抜き・加工なし） */
+.dv-stage.fb{cursor:default}
+.dv-arrow{position:absolute;top:50%;margin-top:-20px;width:40px;height:40px;border-radius:50%;background:rgba(34,34,40,.75);
+  -webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;border:1px solid rgba(255,255,255,.14);color:#fff;
+  font-size:17px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center}
+.dv-arrow:hover{background:rgba(54,54,62,.85)}
+.dv-arrow.prev{left:-84px}
+.dv-arrow.next{right:-84px}
+.dv-dock{margin-top:16px;width:min(340px,90%);background:rgba(18,18,22,.88);-webkit-backdrop-filter:blur(20px)!important;backdrop-filter:blur(20px)!important;
+  border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 16px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.dv-title{font-size:14.5px;font-weight:700;line-height:1.4;color:#fff;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dv-sub{margin-top:4px;font-size:11.5px;color:rgba(255,255,255,.65)}
+.dv-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.dv-go{background:#E50914;color:#fff;font-size:12px;font-weight:700;padding:8px 13px;border-radius:8px;text-decoration:none;flex:1;text-align:center;white-space:nowrap}
+.dv-go:hover,.dv-cta:hover{filter:brightness(1.08)}
+.dv-flip{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.92);font-size:12px;padding:8px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.dv-flip:hover{background:rgba(255,255,255,.14)}
+.dv-flip:disabled{opacity:.4;cursor:default}
+.dv-go.off,.dv-cta.off{background:rgba(255,255,255,.1);color:rgba(255,255,255,.6);pointer-events:none}
+/* 右：観る・購入・サンプル動画・気になるリスト・似た作品 */
+.dv-cta{display:block;width:100%;background:#E50914;border-radius:10px;padding:11px 14px;text-align:center;text-decoration:none;color:#fff}
+.dv-cta b{display:block;font-size:13.5px;font-weight:700}
+.dv-cta small{display:block;margin-top:2px;font-size:11px;color:rgba(255,255,255,.85)}
+#pvMovie .dv-h{margin-top:18px}
+.smframe{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,.1)}
+.smframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+.smplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;color:#fff;font-size:13px;font-weight:700;background:radial-gradient(circle,rgba(255,255,255,.08),rgba(0,0,0,0) 70%)}
+.smplay:hover{background:radial-gradient(circle,rgba(255,255,255,.16),rgba(0,0,0,0) 70%)}
+.smtab{display:block;text-align:right;font-size:11px;color:rgba(255,255,255,.62);margin-top:6px;text-decoration:underline}
+.dv-wishsec{border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08);margin:16px 0!important;padding:12px 0}
+.dv-wish{width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:10px;font-size:12.5px;font-weight:600;color:#fff;cursor:pointer}
+.dv-wish.on{background:rgba(110,224,138,.12);border-color:rgba(110,224,138,.45)}
+.dv-pop{display:block;margin:8px auto 0;font-size:11.5px;color:rgba(255,255,255,.6);text-decoration:underline;text-underline-offset:2px}
+.dv-pop b{font-weight:700;color:rgba(255,255,255,.85)}
+#pvDrawer{margin-top:10px;color:#fff}
+#pvDrawer textarea,#pvDrawer input{width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);border-radius:8px;color:#fff;padding:8px;font:inherit;font-size:12.5px}
+#pvDrawer .row{display:flex;gap:8px;margin-top:8px}
+#pvDrawer .meta{font-size:12px;color:rgba(255,255,255,.6)}
+.dv-simh{margin:0 0 10px;font-size:12px;font-weight:700;color:rgba(255,255,255,.75)}
+.dv-sim{display:flex;align-items:center;gap:10px;width:100%;padding:6px;border-radius:8px;cursor:pointer;text-align:left;color:#fff}
+.dv-sim:hover{background:rgba(255,255,255,.07)}
+/* サムネイル：画像そのものは角を丸めず（＝切り抜かない）、object-fit:contain で全体を表示。丸い角は外側の枠だけ */
+.dv-thumb{width:40px;height:56px;flex-shrink:0;background:#111;border-radius:4px;padding:2px;display:flex;align-items:center;justify-content:center}
+.dv-thumb img{display:block;max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;border-radius:0}
+.dv-simt{min-width:0;flex:1}
+.dv-simt b{display:block;font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-simt small{display:block;margin-top:2px;font-size:11px;color:rgba(255,255,255,.55)}
+.dv-note{margin:12px 0 0;font-size:10.5px;color:rgba(255,255,255,.45)}
+/* 閉じる */
+.dv-close{position:fixed;top:calc(var(--sb,0px) + 20px);right:20px;z-index:40;width:38px;height:38px;border-radius:50%;background:rgba(32,32,38,.85);
+  border:1px solid rgba(255,255,255,.16);color:#fff;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center}
+.dv-close:hover{background:rgba(52,52,60,.92)}
+/* スマホ・タブレット（1024px未満）：縦にスクロールする1列。3Dケース＋矢印 → タイトルドック → 観る・購入など → 作品の情報 */
+@media (max-width:1023.98px){
+  .dv-wrap{pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:center;gap:14px;
+    padding:calc(var(--sb,0px) + 68px) 14px calc(env(safe-area-inset-bottom) + 28px)}
+  .dv-card,.dv-center{position:static;transform:none;max-height:none;overflow:visible;width:min(560px,100%)}
+  html.standalone .dv-card{top:auto;max-height:none}
+  .dv-center{order:1;flex:0 0 auto}
+  .dv-right{order:2}
+  .dv-left{order:3}
+  .dv-arrow.prev{left:-52px}
+  .dv-arrow.next{right:-52px}
+  .dv-dock{width:min(340px,100%)}
+}

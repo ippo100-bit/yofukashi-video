@@ -192,8 +192,29 @@ def sample_movie(item: dict):
     return None
 
 
+def fmt_volume(v) -> str:
+    """収録時間を「128分」の形に（DMM API の値は分の数字、または HH:MM:SS）"""
+    s = str(v or "").strip()
+    if re.fullmatch(r"\d+", s):
+        return f"{int(s)}分"
+    m = re.fullmatch(r"(\d+):(\d{1,2}):(\d{1,2})", s)
+    if m:
+        return f"{int(m[1]) * 60 + int(m[2])}分"
+    return s or None
+
+
+def fmt_price(prices) -> str:
+    """価格表示（例：2480 → 2,480円、300~ → 300円〜）。無ければ None"""
+    s = str((prices or {}).get("price") or "").strip() if isinstance(prices, dict) else ""
+    m = re.fullmatch(r"(\d+)\s*([~〜])?", s)
+    if not m:
+        return None
+    return f"{int(m[1]):,}円" + ("〜" if m[2] else "")
+
+
 def slim(item: dict):
-    """表示に使う事実データと、公式サンプル動画のプレイヤーURLだけを残す（説明文・レビュー・サンプル画像・価格は返さない）"""
+    """表示に使う事実データと、公式サンプル動画のプレイヤーURLだけを残す（説明文・サンプル画像は返さない）。
+    review_average / review_count も返すが、画面には表示しない（ユーザーレビューは表示しない方針）"""
     if not isinstance(item, dict) or not item.get("title"):
         return None
     info = item.get("iteminfo") or {}
@@ -209,7 +230,36 @@ def slim(item: dict):
         "imageURL": {k: https_or_empty(img.get(k)) for k in ("list", "small", "large") if https_or_empty(img.get(k))},
         "iteminfo": {k: names(info, k) for k in ("genre", "series", "maker", "actress", "director", "label")},
         "sample_movie": sample_movie(item),   # 公式プレイヤーURL（中継しない）。無ければ null
+        # ---- 詳細画面用（上の iteminfo などから作る平らな項目。無ければ null / []）----
+        "date_display": date_display(item.get("date")),   # 例：2024.11.15（date は元の形式のまま）
+        "year": (date_display(item.get("date")) or "")[:4] or None,
+        "volume_display": fmt_volume(item.get("volume")),  # 例：128分
+        "maker": first_name(info, "maker"),
+        "director": first_name(info, "director"),
+        "actresses": [x["name"] for x in names(info, "actress")],
+        "genres": [x["name"] for x in names(info, "genre")],
+        "price": fmt_price(item.get("prices")),            # 例：2,480円 / 300円〜
+        "review_average": review_num(item, "average", float),
+        "review_count": review_num(item, "count", int),
     }
+
+
+def date_display(v):
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(v or ""))
+    return f"{m[1]}.{m[2]}.{m[3]}" if m else None
+
+
+def first_name(info: dict, key: str):
+    n = names(info, key)
+    return n[0]["name"] if n else None
+
+
+def review_num(item: dict, key: str, cast):
+    r = item.get("review")
+    try:
+        return cast(r[key]) if isinstance(r, dict) and r.get(key) not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
 
 
 def blocked(item: dict) -> bool:
