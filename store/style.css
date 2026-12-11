@@ -19,9 +19,6 @@ a{color:inherit}
 
 /* ---------- HUD ---------- */
 #hud{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 10px) 12px 0;display:flex;align-items:center;gap:8px;z-index:6;pointer-events:none}
-#hud .brand{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:7px 12px 7px 14px;border-radius:999px}
-#hud .brand b{font-weight:900;font-size:14px;letter-spacing:.06em}
-#hud .brand b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc2);box-shadow:0 0 8px var(--acc2);margin-right:8px;vertical-align:2px}
 #modeBadge{font-size:11px;color:var(--sub);padding-left:10px;border-left:1px solid var(--line2)}
 #dock{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);display:flex;flex-direction:column;gap:10px;z-index:6}
 #dock button{width:58px;height:58px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:21px;line-height:1}
@@ -80,13 +77,6 @@ a{color:inherit}
 @media (max-width:600px){#start{padding-top:calc(env(safe-area-inset-top) + 100px)}}
 @media (prefers-reduced-motion:reduce){#noren .cloths span,#noren.pass .cloths span{animation:none}}
 /* 店内の検索・ページ送り */
-#shelfbar{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:5px 6px 5px 12px;border-radius:999px;margin-left:auto;margin-right:96px}
-#shelfbar input{width:clamp(110px,22vw,220px);height:32px;border:0;border-radius:999px;padding:0 10px;background:rgba(255,255,255,.08);color:#fff;font:500 13px "Zen Kaku Gothic New",sans-serif;outline:none}
-#shelfbar input:focus{box-shadow:0 0 0 2px rgba(255,181,71,.6)}
-#shelfbar button{height:32px;min-width:32px;padding:0 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font:700 12px "Zen Kaku Gothic New",sans-serif;cursor:pointer}
-#shelfbar button:disabled{opacity:.35;cursor:not-allowed}
-#shelfbar #sPage{min-width:3.5em;text-align:center;font:700 12px "Zen Kaku Gothic New",sans-serif;color:#ffd56b}
-@media (max-width:700px){#hud{flex-wrap:wrap}#shelfbar{margin:6px 0 0;width:100%;order:2}#shelfbar input{flex:1;width:auto}}
 /* 背後の店内が透けないよう不透明に */
 input[type=text],input[type=password],textarea{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line2);border-radius:12px;color:var(--txt);padding:11px 12px;font:inherit;font-size:16px;outline:none}
 input:focus,textarea:focus{border-color:rgba(255,181,71,.6)}
@@ -150,8 +140,7 @@ details p{margin:6px 0;line-height:1.6}
 #loading{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(8,10,16,.7);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:14px;letter-spacing:.2em;color:var(--acc)}
 /* ---------- v3 ---------- */
 .btn{white-space:nowrap}
-@media (max-width:440px){.svcs{grid-template-columns:repeat(2,1fr)}.svc{font-size:12.5px}
-  .lhead{flex-wrap:wrap}.ltitle b{display:block;font-size:18px}#lClose{padding:8px 12px;font-size:13px}}
+@media (max-width:440px){.svcs{grid-template-columns:repeat(2,1fr)}.svc{font-size:12.5px}}
 .svc{white-space:nowrap}
 .svc span{display:block;overflow:hidden;text-overflow:ellipsis}
 .stock{display:inline-flex;align-items:center;gap:8px;margin:12px 0 2px;padding:6px 12px;border-radius:999px;background:rgba(255,181,71,.1);border:1px solid rgba(255,181,71,.35);font-size:12px;font-weight:700;color:#ffd79a}
@@ -160,28 +149,11 @@ details p{margin:6px 0;line-height:1.6}
 @keyframes blink{50%{opacity:.25}}
 .act span{font-size:11px}
 /* list view */
-#list{position:fixed;inset:0;z-index:16;overflow:auto;background:rgba(9,11,18,.93);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 90px)}
-.lhead{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:1100px;margin:0 auto}
-.ltitle b{font-size:20px;font-weight:900;margin-right:10px}
 #lCount{font-size:12px;color:var(--sub)}
-.lbar{max-width:1100px;margin:12px auto 8px;position:sticky;top:0;z-index:2}
 #lq{background:rgba(20,24,36,.95)}
-.lchips{display:flex;gap:6px;overflow-x:auto;max-width:1100px;margin:0 auto 14px;padding-bottom:4px;scrollbar-width:none}
-.lchips button{flex:none;font-size:12px;padding:7px 12px;border-radius:999px;border:1px solid var(--line2);background:rgba(255,255,255,.04);color:var(--sub);white-space:nowrap}
-.lchips button.on{background:var(--acc);border-color:var(--acc);color:#241400;font-weight:700}
-#lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px 12px;max-width:1100px;margin:0 auto}
-.lcard{text-align:left;display:flex;flex-direction:column;gap:3px}
-.lp{position:relative;aspect-ratio:5/7;border-radius:4px;overflow:hidden;background:#0d0e12;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(0,0,0,.4)}
-.lp img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block} /* 画像は枠の中に全体表示（切り抜きなし） */
-.ltags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px} /* ラベルは画像の下に分ける */
-.ll,.lpop{font-size:10px;font-weight:900;padding:2px 6px;border-radius:3px;color:#fff}
-.ll{background:#d6336c}.lpop{background:#f59f00;color:#241400;font-family:Yomogi,cursive}
-.lcard b{font-size:12.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}
-.lcard small{font-size:10.5px;color:var(--mut)}
 .ldots{display:flex;gap:3px}.ldots i{width:6px;height:6px;border-radius:50%}
 
 /* 右上の「年齢確認リセット」と重ならないよう、右上に置くUIを少し下げる */
-#list{padding-top:calc(env(safe-area-inset-top) + 34px)}
 
 /* =====================================================================
    手作り店舗テーマ
@@ -200,23 +172,12 @@ details p{margin:6px 0;line-height:1.6}
 .wood,.glass{background:var(--wood2) repeating-linear-gradient(92deg,transparent 0 7px,var(--grain) 7px 8px,transparent 8px 19px);border:1px solid #1a0f08;box-shadow:0 3px 0 #140b05,0 8px 18px rgba(0,0,0,.45);border-radius:3px}
 
 /* ---- 看板（左上） ---- */
-#hud .brand{border-radius:2px;padding:6px 12px;transform:rotate(-.6deg);background:#1c120b;border:2px solid #5b3b22;box-shadow:inset 0 0 0 2px #120a05,0 4px 0 #0c0603}
-#hud .brand b{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:15px;letter-spacing:.08em;color:#ffd77a;text-shadow:0 0 6px rgba(255,170,60,.55)}
-#hud .brand b::before{background:#ff5a3c;box-shadow:0 0 8px #ff5a3c;border-radius:0;width:6px;height:6px}
 #modeBadge{color:var(--sub);border-left:1px dashed #5b3b22}
 #nightBadge,#crouchBadge{font:13px Yomogi,sans-serif;padding:1px 8px;transform:rotate(2deg);display:inline-block}
 #nightBadge{background:var(--yellow);color:#2a1c0c}
 #crouchBadge{background:#a8e07a;color:#14280b;transform:rotate(-2deg)}
 
 /* ---- 店内の検索バー（棚札の板） ---- */
-#shelfbar{border-radius:3px;padding:6px 8px;gap:6px;transform:rotate(.3deg)}
-#shelfbar input{height:44px;border-radius:2px;background:var(--paper);color:var(--ink);font:500 15px "Zen Kaku Gothic New",sans-serif;box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
-#shelfbar input::placeholder{color:#8a7756}
-#shelfbar input:focus{box-shadow:inset 0 1px 3px rgba(0,0,0,.35),0 0 0 2px var(--yellow)}
-#shelfbar button{height:44px;min-width:44px;border-radius:2px;border:1px solid #1a0f08;background:var(--wood3);color:var(--txt);font:700 13px "Zen Kaku Gothic New",sans-serif;box-shadow:0 2px 0 #140b05}
-#shelfbar button[type=submit]{background:var(--red);color:#fff6e4}
-#shelfbar button:active{transform:translateY(1px);box-shadow:none}
-#shelfbar #sPage{color:var(--yellow);font:700 14px Oswald,sans-serif}
 
 /* ---- 右下の道具（木札） ---- */
 #dock button{width:60px;height:60px;border-radius:3px;font-size:22px}
@@ -280,21 +241,9 @@ input[type=text],textarea{border-radius:2px;background:#fffaf0;color:var(--ink);
 .maprow{border-radius:2px;background:#f6edd3;color:var(--ink);min-height:48px}
 
 /* ---- 在庫一覧（棚にパッケージを並べる） ---- */
-#list{background:#1b110a repeating-linear-gradient(90deg,transparent 0 9px,rgba(0,0,0,.2) 9px 10px,transparent 10px 23px)}
-.lhead .ltitle b{font-family:"Dela Gothic One",sans-serif;font-weight:400;color:#ffd77a}
 #lCount{color:var(--sub)}
 #lClose{border-radius:2px;background:var(--red);color:#fff6e4;min-height:44px}
 #lq{height:46px;border-radius:2px;background:var(--paper);color:var(--ink);font-size:15px}
-.lchips button{border-radius:2px;background:var(--wood3);color:var(--txt);border:1px solid #1a0f08;min-height:38px}
-.lchips button:nth-child(3n){transform:rotate(-1deg)}.lchips button:nth-child(4n){transform:rotate(1deg)}
-.lchips button.on{background:var(--yellow);color:#2a1c0c}
-#lgrid{row-gap:30px}
-.lcard{position:relative;border-radius:0;background:none;padding-bottom:14px}
-.lcard::after{content:"";position:absolute;left:-8px;right:-8px;bottom:0;height:9px;background:linear-gradient(#5b3b22,#2b190d);box-shadow:0 5px 8px rgba(0,0,0,.6)} /* 棚板 */
-.lcard .lp{border-radius:1px;transition:transform .18s ease,box-shadow .18s ease}
-.lcard:hover .lp,.lcard:focus-visible .lp,.lcard:active .lp{transform:translateY(-6px);box-shadow:0 0 0 1px rgba(255,230,180,.35),0 10px 26px rgba(255,214,140,.22)}
-.lcard b{color:var(--txt)}
-.lcard small{color:var(--sub)}
 .lempty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:8px;padding:40px 10px;color:var(--sub)}
 .lempty b{font:26px "Dela Gothic One",sans-serif;color:var(--red);border:3px solid var(--red);padding:2px 14px;transform:rotate(-6deg);opacity:.85}
 
@@ -314,13 +263,7 @@ input[type=text],textarea{border-radius:2px;background:#fffaf0;color:var(--ink);
 }
 @media (max-width:700px){
   /* スマホ：検索欄と棚送りを2段に分けて、ボタンを押しやすく */
-  #shelfbar{flex-wrap:wrap;row-gap:6px}
-  #shelfbar input{flex:1 1 60%;min-width:0}
-  #shelfbar button[type=submit]{flex:0 0 auto;padding:0 14px}
-  #shelfbar #sPrev,#shelfbar #sNext{flex:1 1 35%}
-  #shelfbar #sPage{flex:0 0 auto}
 }
-@media (max-width:700px){ #hud{padding-top:calc(env(safe-area-inset-top) + 34px)} }
 
 /* =====================================================================
    FANZA版の追加：PR表記・クレジット・作品データ・パッケージ画像の枠
@@ -336,28 +279,14 @@ html.standalone #prbar{display:flex;flex-wrap:wrap;align-items:center;justify-co
 #credit a,.scredit a{color:#ffd77a}
 html.standalone #hud{top:var(--sb)}
 html.standalone #start{padding-top:calc(env(safe-area-inset-top) + var(--sb) + 14px)}
-html.standalone #list{top:var(--sb)}
 @media (max-width:600px){html.standalone{--sb:44px}}
 .apinote{margin:8px 0 0;padding:8px 10px;font-size:12px;line-height:1.6;background:rgba(184,67,47,.1);border-left:3px solid var(--red);color:var(--ink2)}
 .apinote.hidden{display:none}
 .scredit{margin:8px 0 0;font-size:11.5px;color:#7d6a4c}
 .scredit a{color:var(--red)}
 /* コーナー案内（検索バーの下）：並び替えとフロア */
-#hud{flex-wrap:wrap}
-#cornerbar{pointer-events:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;order:3;flex-basis:100%;max-width:max-content;margin:6px 96px 0 auto;padding:6px 8px;border-radius:3px;background:#1c120b;border:2px solid #5b3b22;box-shadow:inset 0 0 0 2px #120a05,0 4px 0 #0c0603}
-#cornerbar .cb-sign{font:400 12px "Dela Gothic One",sans-serif;color:#ffd77a;letter-spacing:.08em;padding:0 4px;white-space:nowrap}
-#cornerbar select{height:40px;padding:0 8px;border-radius:2px;border:1px solid #1a0f08;background:var(--paper);color:var(--ink);font:700 14px "Zen Kaku Gothic New",sans-serif}
-#cornerbar .cb-floors{display:flex;gap:4px}
-#cornerbar .cb-floors button{height:40px;min-width:52px;padding:0 10px;border-radius:2px;border:1px solid #1a0f08;background:var(--wood3);color:var(--txt);font:700 13px "Zen Kaku Gothic New",sans-serif;box-shadow:0 2px 0 #1a0f08;cursor:pointer}
-#cornerbar .cb-floors button[aria-pressed="true"]{background:var(--yellow);color:#2a1c0c}
-#cornerbar select:disabled,#cornerbar button:disabled{opacity:.45;cursor:not-allowed}
 @media (max-width:700px){
   /* スマホ：並び替えとフロアを1行に収めて、画面をふさぎすぎない */
-  #cornerbar{margin:6px 0 0;max-width:none;width:100%;flex-wrap:nowrap;padding:5px 6px}
-  #cornerbar .cb-sign{display:none}
-  #cornerbar select{flex:1 1 auto;min-width:0;width:0;font-size:13px;padding:0 4px}
-  #cornerbar .cb-floors{flex:0 0 auto}
-  #cornerbar .cb-floors button{min-width:48px;padding:0 6px;font-size:12.5px}
 }
 .lrank{font-size:10px;font-weight:900;padding:2px 6px;border-radius:3px;background:#f6c945;color:#3a2a00}
 
@@ -519,3 +448,189 @@ html.standalone .dv-center{top:var(--sb)}
 .helppop b{color:#fff}
 .helppop .helplegal{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.1);font-size:11px;line-height:1.6;color:rgba(255,255,255,.55)}
 body.pvopen .helppop{display:none}
+
+/* =====================================================================
+   店内のHUD（左上：［気になるリスト］［店内｜リスト］［?］／［検索］、右上：フロア）
+   ===================================================================== */
+:root{--teal:#0f3b41;--teal2:#15525a;--coral:#eb6352;--lmbg:#0b0d0e;--pill:#151b1d}
+#hud{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 10px) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));display:flex;align-items:flex-start;justify-content:space-between;gap:10px;z-index:6;pointer-events:none}
+.hud-l{display:flex;flex-direction:column;gap:8px;min-width:0}
+.hud-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hud-row>*,#cornerbar{pointer-events:auto}
+.tealbtn{height:40px;padding:0 15px 0 12px;display:inline-flex;align-items:center;gap:6px;border-radius:9999px;border:1px solid rgba(255,255,255,.14);background:var(--teal);color:#e9f4f3;font:700 13px "Zen Kaku Gothic New",sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);transform:none}
+.tealbtn:hover{background:var(--teal2)}
+.tealbtn:disabled{opacity:.45;cursor:not-allowed}
+.tealbtn[aria-expanded="true"]{border-color:rgba(235,99,82,.6)}
+.modetog{display:inline-flex;padding:3px;border-radius:9999px;background:var(--teal);border:1px solid rgba(255,255,255,.14);box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.modetog button{height:34px;min-width:58px;padding:0 14px;border:0;border-radius:9999px;background:transparent;color:#cfe3e1;font:700 13px "Zen Kaku Gothic New",sans-serif;cursor:pointer}
+.modetog button[aria-pressed="true"]{background:var(--coral);color:#14090a}
+.modetog button:disabled{opacity:.45;cursor:not-allowed}
+#hud .helpbtn{width:28px;height:28px;font-size:13px;opacity:.75}
+#hud .helpbtn:hover,#hud .helpbtn[aria-expanded="true"]{opacity:1}
+#shelfbar{display:flex;align-items:center;gap:6px;padding:4px;border-radius:9999px;background:var(--teal);border:1px solid rgba(255,255,255,.14);box-shadow:0 4px 14px rgba(0,0,0,.45)}
+#shelfbar.hidden{display:none}
+#shelfbar input{height:32px;width:clamp(150px,24vw,260px);border-radius:9999px;border:1px solid rgba(235,99,82,.35);background:#181c1e;color:#fff;padding:0 12px;font:500 13px "Zen Kaku Gothic New",sans-serif;outline:none}
+#shelfbar input:focus{border-color:var(--coral)}
+#shelfbar button,#shelfbar select{height:32px;min-width:32px;padding:0 10px;border-radius:9999px;border:1px solid rgba(255,255,255,.16);background:var(--pill);color:#e9f4f3;font:700 12px "Zen Kaku Gothic New",sans-serif;cursor:pointer}
+#shelfbar button[type=submit]{background:var(--coral);border-color:var(--coral);color:#14090a}
+#shelfbar button:disabled,#shelfbar select:disabled{opacity:.4;cursor:not-allowed}
+#sPage{min-width:3.2em;text-align:center;color:#f3d9b0;font:700 12px Oswald,sans-serif}
+.hud-status{display:flex;align-items:center;gap:6px;max-width:min(52vw,520px);font-size:11.5px;color:#cfd8d6;background:rgba(11,13,14,.62);padding:4px 10px;border-radius:9999px;pointer-events:none!important}
+.hud-status #modeBadge{border:0;padding:0;font-size:11.5px;color:#cfd8d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.floorpills{display:inline-flex;gap:2px;padding:3px;border-radius:9999px;background:var(--teal);border:1px solid rgba(255,255,255,.14);box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.floorpills button{height:32px;min-width:52px;padding:0 12px;border:0;border-radius:9999px;background:transparent;color:#cfe3e1;font:700 12.5px "Zen Kaku Gothic New",sans-serif;cursor:pointer;white-space:nowrap}
+.floorpills button[aria-pressed="true"]{background:var(--coral);color:#14090a}
+.floorpills button:disabled{opacity:.45;cursor:not-allowed}
+@media (max-width:700px){
+  #hud{flex-direction:column;align-items:flex-start}
+  .tb-t{display:none}
+  .tealbtn{width:40px;padding:0;justify-content:center}
+  #shelfbar{flex-wrap:wrap;border-radius:18px;max-width:calc(100vw - 72px)}
+  #shelfbar input{flex:1 1 100%;width:auto}
+  .hud-status{max-width:calc(100vw - 80px)}
+  .floorpills button{min-width:44px;padding:0 9px}
+}
+
+/* =====================================================================
+   リスト表示（全画面）。ヘッダーはスクロールしない（本文だけスクロールし、ヘッダーが画像に重ならない）
+   重なり順：店内 → リスト（z30）→ 入荷中（z40）→ 詳細（z50）→ シアター・拡大（z70）→ PR表記・クレジット（z200）
+   ===================================================================== */
+#lm,#lmd{position:fixed;left:0;right:0;bottom:0;top:var(--sb,0px);background:var(--lmbg);color:#eef1f1;display:flex;flex-direction:column;font-family:"Zen Kaku Gothic New",system-ui,sans-serif}
+#lm{z-index:30}
+#lmd{z-index:50}
+#lm.hidden,#lmd.hidden,#theater.hidden,#zoom.hidden{display:none}
+.lm-head{flex:0 0 auto;padding:calc(env(safe-area-inset-top) + 10px) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));border-bottom:1px solid rgba(255,255,255,.07);background:var(--lmbg)}
+.lm-row1{display:flex;align-items:center;gap:10px}
+.lm-wish{width:40px;padding:0;justify-content:center}
+.lm-search{position:relative;flex:1 1 260px;min-width:180px;max-width:620px}
+.lm-search input{width:100%;height:40px;border-radius:9999px;background:#181c1e;border:1px solid rgba(235,99,82,.35);color:#fff;padding:0 14px 0 40px;font:500 14px "Zen Kaku Gothic New",sans-serif;outline:none}
+.lm-search input:focus{border-color:var(--coral)}
+.lm-mag{position:absolute;left:14px;top:20px;transform:translateY(-50%);color:var(--coral);pointer-events:none}
+.lm-sug{margin-top:8px;background:#121617;border:1px solid rgba(255,255,255,.1);border-radius:14px;max-height:min(44vh,360px);overflow:auto;padding:6px}
+.lm-sug.hidden{display:none}
+.lm-sug button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;padding:9px 10px;border:0;border-radius:10px;background:transparent;color:#eef1f1;font:500 14px "Zen Kaku Gothic New",sans-serif;cursor:pointer}
+.lm-sug button:hover,.lm-sug button[aria-selected="true"]{background:#1d2427}
+.lm-sug .k{flex:0 0 auto;font-size:11px;font-weight:700;color:var(--coral);border:1px solid rgba(235,99,82,.45);padding:1px 8px;border-radius:9999px}
+.lm-floors{margin-left:auto;flex:0 0 auto}
+.lm-row2{display:flex;align-items:center;gap:10px;margin-top:10px}
+.lm-tags{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0}
+.lm-tags::-webkit-scrollbar{display:none}
+.lm-tag{flex:0 0 auto;height:32px;padding:0 14px;border-radius:9999px;background:var(--pill);border:1px solid rgba(255,255,255,.08);color:#dfe6e5;font:700 12.5px "Zen Kaku Gothic New",sans-serif;cursor:pointer;white-space:nowrap}
+.lm-tag:hover{border-color:rgba(255,255,255,.25)}
+.lm-tag[aria-pressed="true"]{background:var(--coral);border-color:var(--coral);color:#14090a}
+.lm-allg{flex:0 0 auto;height:32px;padding:0 12px;border-radius:9999px;background:transparent;border:1px solid rgba(255,255,255,.2);color:#dfe6e5;font:700 12.5px "Zen Kaku Gothic New",sans-serif;cursor:pointer;white-space:nowrap}
+.lm-allg[aria-expanded="true"]{border-color:var(--coral);color:var(--coral)}
+.lm-gpanel{margin-top:10px;background:#111517;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:12px;max-height:min(46vh,420px);overflow:auto}
+.lm-gpanel.hidden{display:none}
+.lm-gbar{display:flex;gap:8px}
+.lm-gbar input{flex:1;height:36px;border-radius:9999px;background:#181c1e;border:1px solid rgba(235,99,82,.35);color:#fff;padding:0 14px;font:500 13px "Zen Kaku Gothic New",sans-serif;outline:none}
+.lm-gx{width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:#2a2f31;color:#fff;font-size:18px;cursor:pointer}
+.lm-kana{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
+.lm-kana button{width:30px;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:var(--pill);color:#dfe6e5;font:700 13px "Zen Kaku Gothic New",sans-serif;cursor:pointer}
+.lm-kana button[aria-pressed="true"]{background:var(--coral);color:#14090a;border-color:var(--coral)}
+.lm-glist{display:flex;flex-wrap:wrap;gap:8px}
+.lm-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:18px max(16px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 40px) max(16px,env(safe-area-inset-left))}
+.lm-note{color:#8d9a99;font-size:13px;padding:28px 0;text-align:center;margin:0}
+/* 公式画像：無加工（contain・角丸なし）。枠の背景だけ暗くする */
+#lm img,#lmd img,#zoom img{object-fit:contain;border-radius:0;display:block;width:100%;height:100%}
+.lm-ph{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:var(--teal);color:#cfe3e1;font-weight:900;font-size:26px}
+/* ヒーローバナー：左に文字、右に横長の場面写（無ければパッケージ）。インジケーターは画像の外（下の行の右端） */
+.lm-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);column-gap:28px;row-gap:12px;background:#101415;border:1px solid rgba(255,255,255,.06);border-radius:18px;padding:22px;margin:0 0 28px}
+.lm-hero-txt{display:flex;flex-direction:column;justify-content:center;gap:10px;min-width:0}
+.lm-hero-rank{font:700 12px Oswald,sans-serif;color:var(--coral);letter-spacing:.12em}
+.lm-hero-title{margin:0;font-weight:900;font-size:clamp(18px,2.2vw,26px);line-height:1.4;color:#fff;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.lm-hero-sub{margin:0;color:#aab5b4;font-size:13px}
+.lm-hero-act{display:flex;gap:10px;align-items:center;margin-top:6px}
+.btn-coral{height:40px;padding:0 22px;border-radius:9999px;border:0;background:var(--coral);color:#14090a;font:900 14px "Zen Kaku Gothic New",sans-serif;cursor:pointer}
+.btn-round{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:var(--pill);color:#fff;font-size:16px;cursor:pointer}
+.btn-round[aria-pressed="true"]{border-color:var(--coral);background:rgba(235,99,82,.16)}
+.lm-hero-vis{aspect-ratio:16/9;background:#060708;min-width:0}
+.lm-hero-ind{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:6px;min-height:12px}
+.lm-hero-ind button{width:8px;height:8px;padding:0;border:0;border-radius:9999px;background:rgba(255,255,255,.3);cursor:pointer;transition:width .25s,background .25s}
+.lm-hero-ind button[aria-current="true"]{width:26px;background:var(--coral)}
+@media (max-width:760px){.lm-hero{grid-template-columns:1fr;padding:16px}}
+/* 横スクロールの棚（矢印は見出しの行。カードの画像には重ねない） */
+.lm-shelf{margin:0 0 26px}
+.lm-shead{display:flex;align-items:center;gap:8px;margin:0 0 10px;min-width:0}
+.lm-shead h2{margin:0;font-size:16.5px;font-weight:900;color:#fff;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lm-ssub{font-size:12px;color:#8d9a99}
+.lm-sp{flex:1}
+.lk{border:0;background:none;padding:0;color:#f19a8e;font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(241,154,142,.45)}
+.lk:hover{color:#ffb3a8}
+.lm-more{flex:0 0 auto;border:0;background:none;color:var(--coral);font:700 13px "Zen Kaku Gothic New",sans-serif;cursor:pointer;padding:4px 2px 4px 6px;white-space:nowrap}
+.lm-arr{flex:0 0 auto;width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:var(--pill);color:#fff;font-size:17px;line-height:1;cursor:pointer}
+.lm-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding-bottom:4px;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.lm-track::-webkit-scrollbar{display:none}
+.lm-card{flex:0 0 auto;width:140px;scroll-snap-align:start;border:0;background:none;padding:0;color:inherit;text-align:left;cursor:pointer;font:inherit;display:flex;flex-direction:column}
+.lm-thumb{display:block;width:140px;height:196px;background:#060708;outline:1px solid rgba(255,255,255,.06)}
+.lm-card:hover .lm-thumb,.lm-card:focus-visible .lm-thumb{outline-color:var(--coral)}
+.lm-crank{font:700 11px Oswald,sans-serif;color:var(--coral);margin-top:6px;letter-spacing:.06em}
+.lm-ct{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;font-weight:700;line-height:1.45;margin-top:6px;color:#e9eeee}
+.lm-cm{font-size:11px;color:#8d9a99;margin-top:3px}
+.lm-rhead{display:flex;align-items:center;gap:12px;margin:0 0 16px;flex-wrap:wrap}
+.lm-rhead h2{margin:0;font-size:18px;font-weight:900}
+.lm-back{height:34px;padding:0 14px;border-radius:9999px;border:1px solid rgba(255,255,255,.18);background:var(--pill);color:#e9eeee;font:700 13px "Zen Kaku Gothic New",sans-serif;cursor:pointer}
+.lm-back:disabled{opacity:.5}
+.lm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:18px 14px}
+.lm-grid .lm-card{width:auto}
+.lm-grid .lm-thumb{width:100%;height:auto;aspect-ratio:5/7}
+.lm-pager{display:flex;justify-content:center;margin:24px 0 0}
+@media (max-width:700px){
+  .lm-row1{flex-wrap:wrap}
+  .lm-search{order:3;flex:1 1 100%;max-width:none;min-width:0}
+  .lm-floors button{min-width:44px;padding:0 9px}
+  .lm-card{width:116px}.lm-thumb{width:116px;height:162px}
+}
+
+/* ---- リスト用の作品詳細（全画面。上の［×］の帯はスクロールしない） ---- */
+.lmd-top{flex:0 0 auto;display:flex;align-items:center;height:calc(env(safe-area-inset-top) + 62px);padding:env(safe-area-inset-top) max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left));border-bottom:1px solid rgba(255,255,255,.06)}
+.lmd-x{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:#2a2f31;color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.lmd-x:hover{background:#363c3f}
+.lmd-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.lmd-in{max-width:1180px;margin:0 auto;padding:22px max(18px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 48px) max(18px,env(safe-area-inset-left))}
+.lmd-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px;align-items:center}
+.lmd-title{margin:0;font-size:clamp(19px,2.4vw,28px);font-weight:900;line-height:1.4;color:#fff}
+.lmd-meta{margin:10px 0 0;color:#aab5b4;font-size:13.5px;line-height:1.8}
+.lmd-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.lmd-go{display:inline-flex;align-items:center;height:44px;padding:0 20px;border-radius:9999px;background:var(--coral);color:#000;font-weight:900;font-size:14px;text-decoration:none}
+.lmd-go.off{opacity:.4}
+.lmd-btn{height:44px;padding:0 16px;border-radius:9999px;border:1px solid rgba(255,255,255,.18);background:var(--pill);color:#eef1f1;font:700 13.5px "Zen Kaku Gothic New",sans-serif;cursor:pointer}
+.lmd-btn:hover{border-color:rgba(255,255,255,.35)}
+.lmd-btn[aria-pressed="true"]{border-color:var(--coral);color:var(--coral)}
+.lmd-note{margin:12px 0 0;font-size:12px;color:#8d9a99}
+.lmd-vis{aspect-ratio:16/9;background:#060708;min-width:0}
+.lmd-sec{margin-top:34px}
+.lmd-sec.hidden{display:none}
+.lmd-h{margin:0 0 12px;font-size:16px;font-weight:900;color:#fff}
+.lmd-samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.lmd-sample{display:block;aspect-ratio:16/9;background:#060708;border:0;padding:0;cursor:zoom-in;min-width:0}
+.lmd-spec{margin:0;padding:16px 0;border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12);display:grid;gap:12px}
+.lmd-srow{display:flex;flex-wrap:wrap;gap:10px 30px}
+.lmd-srow:empty{display:none}
+.lmd-kv{display:flex;gap:10px;font-size:13.5px;min-width:0}
+.lmd-kv dt{color:#8d9a99;flex:0 0 auto}
+.lmd-kv dd{margin:0;color:#eef1f1;min-width:0}
+.lmd-cast{display:flex;flex-wrap:wrap;gap:16px}
+.lmd-actor{width:86px;border:0;background:none;padding:0;color:inherit;cursor:pointer;text-align:center;font:inherit}
+.lmd-actor:disabled{cursor:default}
+.lmd-face{display:flex;align-items:center;justify-content:center;width:72px;height:72px;margin:0 auto;background:var(--teal);overflow:hidden}
+.lmd-face img{background:#060708}
+.lmd-ini{font-weight:900;font-size:24px;color:#cfe3e1}
+.lmd-actor b{display:block;font-size:12px;margin-top:6px;line-height:1.35;word-break:break-all}
+.lmd-actor:hover b{color:#f19a8e}
+.lmd-credit{margin:36px 0 0;font-size:11.5px;color:#6f7b7a}
+@media (max-width:760px){.lmd-hero{grid-template-columns:1fr;gap:18px}.lmd-samples{gap:8px}}
+
+/* ---- シアター（サンプル動画）・拡大（サンプル画像）----
+   後ろの公式画像は隠してからぼかす（公式画像にぼかしをかけない）。［×］はプレイヤー・画像の枠の外（右上） */
+#theater,#zoom{position:fixed;left:0;right:0;bottom:0;top:var(--sb,0px);z-index:70;display:flex;align-items:center;justify-content:center;background:rgba(10,28,32,.88);-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;padding:16px}
+html.ovmedia #lm img,html.ovmedia #lmd img{visibility:hidden}
+.th-col{display:flex;flex-direction:column;gap:12px;width:min(88vw,960px,calc((100dvh - var(--sb,0px) - 130px) * 16 / 9))}
+.th-bar{display:flex;align-items:center;justify-content:center;gap:12px;min-height:40px;position:relative}
+.th-t{flex:1;min-width:0;text-align:center;color:#e9f4f3;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 52px}
+.th-x{position:absolute;right:0;bottom:0;width:40px;height:40px;border-radius:50%;border:1.5px solid var(--coral);background:var(--teal);color:#fff;font-size:20px;line-height:1;cursor:pointer}
+.th-x:hover{background:var(--teal2)}
+.th-frame{position:relative;width:100%;aspect-ratio:16/9;background:#000}
+.th-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+.zm-col{width:min(92vw,1100px,calc((100dvh - var(--sb,0px) - 130px) * 16 / 9))}
+.zm-frame{width:100%;aspect-ratio:16/9;background:#060708}

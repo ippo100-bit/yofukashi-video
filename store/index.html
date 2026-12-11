@@ -35,30 +35,42 @@
 <canvas id="pvc" class="view"></canvas>
 <div id="cross" class="hidden"></div>
 
-<header id="hud" class="hidden"><div class="brand glass"><b>夜更かしビデオ</b><span id="modeBadge">在庫</span><span id="nightBadge" class="hidden"></span><span id="crouchBadge" class="hidden">かがみ中</span><button type="button" id="helpBtn" class="helpbtn" aria-expanded="false" aria-controls="helpPop" aria-label="操作ガイド">?</button></div>
-  <form id="shelfbar" class="glass" role="search" autocomplete="off">
-    <input id="sq" type="search" placeholder="キーワードで探す（例：VR）" aria-label="キーワードで探す">
-    <button type="submit">探す</button>
-    <button type="button" id="sPrev" aria-label="前の棚">◀ 前の棚</button>
-    <span id="sPage">1</span>
-    <button type="button" id="sNext" aria-label="次の棚">次の棚 ▶</button>
-  </form>
-  <!-- コーナー案内：並び替えとフロアの切り替え -->
-  <nav id="cornerbar" class="glass" aria-label="コーナー案内">
-    <span class="cb-sign">コーナー案内</span>
-    <select id="cbSort" aria-label="並び替え">
-      <option value="rank">人気ランキング</option>
-      <option value="new">最新版・新着</option>
-      <option value="month">今月の新作TOP</option>
-      <option value="review">高評価順</option>
-      <option value="cheap">安い順</option>
-    </select>
-    <div class="cb-floors" role="group" aria-label="フロア">
-      <button type="button" data-floor="" aria-pressed="true">すべて</button>
-      <button type="button" data-floor="videoa" aria-pressed="false">ビデオ</button>
-      <button type="button" data-floor="videoc" aria-pressed="false">素人</button>
-      <button type="button" data-floor="anime" aria-pressed="false">アニメ</button>
+<!-- 店内のHUD：左上1段目［気になるリスト］［店内｜リスト］［?］、2段目［検索］（押すと検索バーが横に開く）。右上はフロアの切り替え -->
+<header id="hud" class="hidden">
+  <div class="hud-l">
+    <div class="hud-row">
+      <button type="button" class="tealbtn" id="wishBtn" aria-label="気になるリスト"><span aria-hidden="true">🔖</span><span class="tb-t">気になるリスト</span></button>
+      <div class="modetog" role="group" aria-label="表示の切り替え">
+        <button type="button" data-view="store" aria-pressed="true" disabled>店内</button>
+        <button type="button" data-view="list" aria-pressed="false" disabled>リスト</button>
+      </div>
+      <button type="button" id="helpBtn" class="helpbtn" aria-expanded="false" aria-controls="helpPop" aria-label="操作ガイド">?</button>
     </div>
+    <div class="hud-row">
+      <button type="button" class="tealbtn" id="searchBtn" aria-expanded="false" aria-controls="shelfbar"><span aria-hidden="true">🔍</span><span class="tb-t">検索</span></button>
+      <form id="shelfbar" class="hidden" role="search" autocomplete="off">
+        <input id="sq" type="search" placeholder="キーワードで棚を入れ替える（例：VR）" aria-label="キーワードで探す">
+        <button type="submit">探す</button>
+        <select id="cbSort" aria-label="並び替え">
+          <option value="rank">人気ランキング</option>
+          <option value="new">最新版・新着</option>
+          <option value="month">今月の新作TOP</option>
+          <option value="review">高評価順</option>
+          <option value="cheap">安い順</option>
+        </select>
+        <button type="button" id="sPrev" aria-label="前の棚">◀</button>
+        <span id="sPage">1</span>
+        <button type="button" id="sNext" aria-label="次の棚">▶</button>
+      </form>
+      <div class="hud-status" aria-live="polite"><span id="modeBadge">在庫</span><span id="nightBadge" class="hidden"></span><span id="crouchBadge" class="hidden">かがみ中</span></div>
+    </div>
+  </div>
+  <!-- フロア -->
+  <nav id="cornerbar" class="floorpills" aria-label="フロア">
+    <button type="button" data-floor="" aria-pressed="false">すべて</button>
+    <button type="button" data-floor="videoa" aria-pressed="true">ビデオ</button>
+    <button type="button" data-floor="videoc" aria-pressed="false">素人</button>
+    <button type="button" data-floor="anime" aria-pressed="false">アニメ</button>
   </nav>
 </header>
 <!-- 操作ガイド（[?] で開閉） -->
@@ -156,12 +168,59 @@
   <div id="mapList" style="margin-top:10px"></div>
 </div></div>
 
-<!-- 在庫一覧 -->
-<div id="list" class="hidden">
-  <div class="lhead"><div class="ltitle"><b>📋 在庫一覧</b><span id="lCount"></span></div><button id="lClose" class="btn">🏪 店内に戻る</button></div>
-  <div class="lbar"><input type="text" id="lq" placeholder="この棚から探す（タイトル・出演者・ジャンル）" autocomplete="off"></div>
-  <div class="lchips" id="lchips"></div>
-  <div id="lgrid"></div>
+<!-- リスト表示（全画面。店内の描画は止める）。公式画像の上には文字・ボタンを重ねない -->
+<section id="lm" class="hidden" aria-label="リスト表示">
+  <header class="lm-head">
+    <div class="lm-row1">
+      <button type="button" class="tealbtn lm-wish" id="lmWish" aria-label="気になるリスト"><span aria-hidden="true">🔖</span></button>
+      <div class="modetog" role="group" aria-label="表示の切り替え">
+        <button type="button" data-view="store" aria-pressed="false">店内</button>
+        <button type="button" data-view="list" aria-pressed="true">リスト</button>
+      </div>
+      <div class="lm-search" role="search">
+        <svg class="lm-mag" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+        <input id="lmq" type="search" placeholder="ジャンル・メーカー・シリーズ・作品名で探す" aria-label="リストを検索" autocomplete="off" aria-controls="lmSug" aria-expanded="false">
+        <div id="lmSug" class="lm-sug hidden" role="listbox" aria-label="検索候補"></div>
+      </div>
+      <nav class="floorpills lm-floors" id="lmFloors" aria-label="フロア">
+        <button type="button" data-floor="" aria-pressed="false">すべて</button>
+        <button type="button" data-floor="videoa" aria-pressed="true">ビデオ</button>
+        <button type="button" data-floor="videoc" aria-pressed="false">素人</button>
+        <button type="button" data-floor="anime" aria-pressed="false">アニメ</button>
+      </nav>
+    </div>
+    <div class="lm-row2">
+      <div class="lm-tags" id="lmTags" role="group" aria-label="ジャンル"></div>
+      <button type="button" class="lm-allg" id="lmAllG" aria-expanded="false" aria-controls="lmGenres">全ジャンル一覧 ▾</button>
+    </div>
+    <div class="lm-gpanel hidden" id="lmGenres" role="dialog" aria-label="全ジャンル一覧">
+      <div class="lm-gbar"><input id="lmGq" type="search" placeholder="ジャンル名で絞り込む" aria-label="ジャンル名で絞り込む" autocomplete="off"><button type="button" class="lm-gx" id="lmGx" aria-label="閉じる">×</button></div>
+      <div class="lm-kana" id="lmKana" role="group" aria-label="50音"></div>
+      <div class="lm-glist" id="lmGlist"></div>
+    </div>
+  </header>
+  <main class="lm-body" id="lmBody"></main>
+</section>
+
+<!-- リスト表示から開く作品の詳細（全画面）。3Dのケースから開く詳細は従来の画面のまま -->
+<section id="lmd" class="hidden" role="dialog" aria-modal="true" aria-label="作品の詳細">
+  <div class="lmd-top"><button type="button" class="lmd-x" id="lmdX" aria-label="リストに戻る">×</button></div>
+  <div class="lmd-scroll"><div class="lmd-in" id="lmdIn"></div></div>
+</section>
+
+<!-- サンプル動画のシアター（DMM公式プレイヤー。閉じたらプレイヤーごと破棄） -->
+<div id="theater" class="hidden" role="dialog" aria-modal="true" aria-label="サンプル動画">
+  <div class="th-col">
+    <div class="th-bar"><span class="th-t" id="thTitle"></span><button type="button" class="th-x" id="thX" aria-label="サンプル動画を閉じる">×</button></div>
+    <div class="th-frame" id="thFrame"></div>
+  </div>
+</div>
+<!-- サンプル画像の拡大（無加工の公式画像） -->
+<div id="zoom" class="hidden" role="dialog" aria-modal="true" aria-label="サンプル画像">
+  <div class="th-col zm-col">
+    <div class="th-bar"><span class="th-t" id="zmTitle"></span><button type="button" class="th-x" id="zmX" aria-label="拡大表示を閉じる">×</button></div>
+    <div class="zm-frame"><img id="zmImg" alt=""></div>
+  </div>
 </div>
 
 

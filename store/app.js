@@ -402,7 +402,8 @@ function resize(){
 }
 let mainDirty=true;
 const DEBUG=/[?&]debug/.test(location.search)?(window.__yv={n:0,tp:(x,z,yaw,pitch=-0.1)=>{P.x=x;P.z=z;P.yaw=yaw;P.pitch=pitch;},stats:()=>({atlases:atlases.map(a=>a.kind+':'+a.n),onShelf:S.onShelf,items:S.items.length,queue:paintQueue.length,slots:slotQueue.size}),
-  state:()=>S,tex:()=>texStat,pv:()=>pv,cam:()=>camera,
+  state:()=>S,tex:()=>texStat,pv:()=>pv,cam:()=>camera,P:()=>P,guide:()=>guide,lm:()=>LM,
+  caseInfo:key=>{const it=S.items.find(i=>i.key===key);if(!it)return null;const refs=(it.meshes||[]).filter(m=>!m.userData.onTable);const m=refs.find(r=>r.kind==='face')||refs[0];if(!m)return {key,shown:false};const dir=m.rotation.y?new THREE.Vector3(-1,0,0):new THREE.Vector3(0,0,1);const {p,n}=worldOf(m,dir);return {key,shown:true,face:m.kind==='face',p:[p.x,p.y,p.z],n:[n.x,n.z],pin:!!it._pin};},
   ld:()=>ld?{phase:ld.phase,p:ld.p,yaw:ld.yaw,tilt:ld.tilt,vy:ld.vy,vt:ld.vt,drag:!!ld.drag,item:ld.item&&ld.item.key,rankNo:ld.item?ld.item.rankNo:null,swapped:ld.swapped,w:ld.w,h:ld.h,mats:(Array.isArray(ld.mesh.material)?ld.mesh.material:[ld.mesh.material]).map(m=>m.type+(m.map&&m.map.image?':'+m.map.image.width+'x'+m.map.image.height:''))}:null,ldLast:()=>ldLast,ldMesh:()=>ld&&ld.mesh,
   layout:()=>S.faces.filter(f=>f.rows).map(f=>{const inv=new THREE.Matrix4().copy(f.group.matrixWorld).invert();if(!CASE_GEO.boundingBox)CASE_GEO.computeBoundingBox();const bb=CASE_GEO.boundingBox;return {label:f.label,kind:f.kind,len:f.len,rows:f.rows.map(r=>({y:r.y,w:r.w,cases:r.seq.map(s=>{if(!s.ref)return {empty:true,face:s.face};const m=new THREE.Matrix4().multiplyMatrices(inv,s.ref.matrix);let x0=1e9,x1=-1e9;for(const x of [bb.min.x,bb.max.x])for(const y of [bb.min.y,bb.max.y])for(const z of [bb.min.z,bb.max.z]){const v=new THREE.Vector3(x,y,z).applyMatrix4(m);x0=Math.min(x0,v.x);x1=Math.max(x1,v.x);}return {face:s.face,key:s.it.key,dup:!!s.dup,fslot:!!s.it._fslot,sslot:!!s.it._slot,x0,x1};})}))};}),plates:()=>plateInfo.map(p=>({...p})),pvr:()=>pvRenderer,pvs:()=>pvScene,
   slotPx:(key,kind)=>{const it=S.items.find(i=>i.key===key);const sl=it&&(kind==='face'?it._fslot:it._slot);if(!sl)return null;const {x,y}=sl.a.pos(sl.idx);return [...sl.a.x.getImageData((x+sl.a.w/2)|0,(y+sl.a.h/2)|0,1,1).data];},pick:k=>{const it=S.items.find(i=>i.key===k);if(it)openPreview(it,null);},
@@ -1182,7 +1183,7 @@ function disposeTree(root){
 for(const m of [M_EDGE,M_TOP,M_DARK,shadowMat,plankMat,kickMat,shelfMetal,capMat])m.userData.shared=true;
 edgeTexShelf.userData.shared=topTexShelf.userData.shared=shadowTex.userData.shared=true;
 
-function itemPri(it){return (popsFor(it).length?3:0)+(it.leaving?1:0)+(it.rankNew!=null?2.5-it.rankNew/40:0)+(it.rank!=null?1.5-Math.min(1.5,it.rank/70):0)+(it.poster?0.6:0)+(hashStr(it.key+'f')%100)/100;}
+function itemPri(it){return (it._pin?100:0)+(popsFor(it).length?3:0)+(it.leaving?1:0)+(it.rankNew!=null?2.5-it.rankNew/40:0)+(it.rank!=null?1.5-Math.min(1.5,it.rank/70):0)+(it.poster?0.6:0)+(hashStr(it.key+'f')%100)/100;}
 /* ---- 陳列レイアウト：どの段も「表紙向き7：側面（背表紙）向き3」をランダムに混ぜる ----
    表紙向きは幅 PF（ケース幅 CW＋すき間）、側面向きは幅 PS（背幅 CD＋すき間）。左から幅を積み、
    次のケースが棚板の有効幅を超えるところでその段を確定し、段全体を棚板の中央にそろえる（めり込み・はみ出しなし） */
@@ -1569,6 +1570,10 @@ const curMode=()=>MODES.find(m=>m.id===S.mode.id)||MODES[0];
 const curFloor=()=>FLOORS.find(f=>f.id===S.mode.floor)||FLOORS[0];
 const pageKey=kw=>[kw||'',S.mode.id,S.mode.floor].join('|'); // ページの開始位置はキーワード・モード・フロアごとに覚える
 const httpsUrl=u=>typeof u==='string'&&/^https:\/\//i.test(u)?u:null;
+// affiliateURL はAPIから受け取った文字列を1文字も変えずに使う（http(s) 以外の形だけ捨てる）
+const affUrl=u=>typeof u==='string'&&/^https?:\/\/[^\s"'<>]+$/i.test(u)?u:null;
+// [{id,name}]（id は数字だけ）
+const idNames=a=>{const out=[],seen=new Set();for(const x of Array.isArray(a)?a:[]){if(!x||typeof x.name!=='string'||!x.name)continue;const id=/^\d{1,12}$/.test(String(x.id??''))?String(x.id):'';if(seen.has(x.name))continue;seen.add(x.name);out.push({id,name:x.name});}return out;};
 // サンプル動画：DMM公式プレイヤーのURLだけを受け付ける（https で、ホストが dmm.co.jp / dmm.com かそのサブドメイン）
 const MOVIE_HOSTS=['dmm.co.jp','dmm.com'];
 function safeMovie(m){
@@ -1594,7 +1599,11 @@ function apiItem(r,rank){
     price:typeof r.price==='string'&&r.price?r.price:null,                               // 例：2,480円（取得時点）
     poster:httpsUrl(img.large)||httpsUrl(img.list)||httpsUrl(img.small),      // 手に取ったとき・壁ポスター用（大）
     posterSmall:httpsUrl(img.list)||httpsUrl(img.small)||httpsUrl(img.large), // 棚・一覧用（小）
-    link:httpsUrl(r.affiliateURL),linkName:API.SOURCE_NAME||'FANZA',
+    link:affUrl(r.affiliateURL),linkName:API.SOURCE_NAME||'FANZA',                      // 無改変
+    floor:['videoa','videoc','anime'].includes(r.floor_code)?r.floor_code:null,
+    genreObjs:idNames(r.genres||info.genre),castObjs:idNames(r.actresses||info.actress),authorObjs:idNames(r.authors||info.author),
+    makerObjs:idNames(r.makers||info.maker),seriesObjs:idNames(r.series||info.series),
+    sampleL:((((r.sampleImageURL||{}).sample_l||{}).image)||[]).map(httpsUrl).filter(Boolean).slice(0,30), // 大きいサンプル場面写（無加工）
     movie:safeMovie(r.sample_movie), // DMM公式のサンプル動画プレイヤー（中継しない）
     rankNo:curMode().rank&&Number.isFinite(Number(r.position))?Number(r.position):null}; // 人気順での順位（DMM APIの並び順での位置）
 }
@@ -1709,10 +1718,11 @@ async function switchToReal(all,count){
   const inStore=S.phase==='store';
   S.source='api';S.waiting=false;S.stockError='';S.query='';S.page=0;S.span=1;S.viewStack=[];S.fillToken++;
   S.catalog=all;S.apiCount=count;S.stats=countKinds(all);
-  if(inStore){guide=null;closeList();$('sq').value='';}
+  if(inStore){guide=null;$('sq').value='';}
   await rebuildStore(organize(all));
   setStock();updateBadge();updatePager();
   if(inStore)showHint(`作品データが届きました。棚を実際の作品（${all.length}本）に入れ替えました`,4500);
+  if(LM.open)lmRender();
   fillMoreStock();
 }
 // 追加入荷：棚の枠（S.slotNeed）にまだ余裕があれば、次のページ（next_offset の続き）を裏で順に取得し、
@@ -1779,14 +1789,14 @@ async function reloadShelves(keyword,page,nav){
   }catch(err){showNoHit(`入荷できませんでした。${err.message}`,'入荷待ち');return false;}
   finally{S.restocking=false;$('loading').classList.add('hidden');updatePager();}
 }
-$('shelfbar').onsubmit=e=>{e.preventDefault();$('sq').blur();reloadShelves($('sq').value.trim(),0);};
+$('shelfbar').onsubmit=e=>{e.preventDefault();setSearchOpen(false);reloadShelves($('sq').value.trim(),0);};
 $('sPrev').onclick=()=>reloadShelves(S.query,S.viewStack.length?S.viewStack[S.viewStack.length-1]:0,'prev');
 $('sNext').onclick=()=>reloadShelves(S.query,S.page+S.span,'next');
 // ---- コーナー案内（並び替え・フロア）：切り替えたら1ページ目（offset=1）から棚を入れ替える ----
 function syncCorner(){
   const ok=S.source==='api'&&!S.restocking; // 作品データが届くまで（見本の棚の間）は切り替えない
   const sel=$('cbSort');sel.value=S.mode.id;sel.disabled=!ok;
-  document.querySelectorAll('#cornerbar [data-floor]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.floor===S.mode.floor));b.disabled=!ok;});
+  document.querySelectorAll('#cornerbar [data-floor],#lmFloors [data-floor]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.floor===S.mode.floor));b.disabled=!ok;});
   $('cornerbar').title=ok?'':(S.source==='api'?'棚を入れ替え中…':'作品データが届くと切り替えられます');
 }
 async function setCorner(next){
@@ -1834,7 +1844,7 @@ function patrolStep(dt){
    7. INPUT / MOVE / GUIDE
    ===================================================================== */
 const keys={};
-addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)||pv)return;keys[e.code]=true;});
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||pv||uiBlock())return;keys[e.code]=true;});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 let look=null,joy=null;
 const joyEl=$('joy'),knob=joyEl.firstElementChild;
@@ -1877,7 +1887,7 @@ function setCrouch(on){
   showHint(on?'かがみました。下の段がよく見えます（もう一回押すと立ちます）':'立ちました',2400);
 }
 $('bCrouch').onclick=()=>setCrouch(!crouch.on);
-addEventListener('keydown',e=>{if(e.code==='KeyC'&&S.phase==='store'&&!pv&&!/INPUT|TEXTAREA/.test(e.target.tagName))setCrouch(!crouch.on);});
+addEventListener('keydown',e=>{if(e.code==='KeyC'&&S.phase==='store'&&!pv&&!uiBlock()&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))setCrouch(!crouch.on);});
 // ---- 検索ヒットなし・入荷失敗：店の張り紙で知らせる ----
 let noHitT;
 function showNoHit(text,stamp='貸出中'){const n=$('nohit');$('nohitStamp').textContent=stamp;$('nohitText').textContent=text;n.classList.remove('hidden');clearTimeout(noHitT);noHitT=setTimeout(()=>n.classList.add('hidden'),3200);}
@@ -2281,7 +2291,28 @@ async function searchFromDetail(kw){
 // 気になるリスト（このブラウザだけに保存）
 const WISH_KEY='yv_wish';
 function wishList(){try{const a=JSON.parse(localStorage.getItem(WISH_KEY)||'[]');return Array.isArray(a)?a:[];}catch{return [];}}
-function toggleWish(it){const a=wishList(),i=a.indexOf(it.key);if(i>=0)a.splice(i,1);else a.push(it.key);try{localStorage.setItem(WISH_KEY,JSON.stringify(a.slice(-500)));}catch{}renderWish(it);}
+function toggleWish(it){
+  const a=wishList(),i=a.indexOf(it.key),d=wishData();
+  if(i>=0){a.splice(i,1);delete d[it.key];}else{a.push(it.key);if(it.src==='api')d[it.key]=wishSnap(it);}
+  try{localStorage.setItem(WISH_KEY,JSON.stringify(a.slice(-500)));localStorage.setItem(WISH_DATA,JSON.stringify(d));}catch{}
+  if(pv&&pv.item===it)renderWish(it);
+  lmWishSync();
+}
+const isWished=it=>wishList().includes(it.key);
+const WISH_DATA='yv_wish_items';
+const SNAP_KEYS=['key','src','title','date','dateDisplay','year','min','genres','genreText','cast','directors','makers','labels','series','contentId','pid','poster','posterSmall','sampleL','link','movie','floor','price','genreObjs','castObjs','authorObjs','makerObjs','seriesObjs'];
+function wishSnap(it){const o={};for(const k of SNAP_KEYS)if(it[k]!=null)o[k]=it[k];return o;}
+function wishData(){try{const o=JSON.parse(localStorage.getItem(WISH_DATA)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{};}catch{return {};}}
+// 保存した事実データを読み戻す（URLなどは読み戻すときにも検査する）
+function fromSnap(o){
+  if(!o||typeof o.key!=='string'||typeof o.title!=='string')return null;
+  const arr=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
+  return {key:o.key,src:'api',title:o.title,date:String(o.date||''),dateDisplay:String(o.dateDisplay||''),year:String(o.year||''),min:Number(o.min)||0,moods:[],
+    genres:arr(o.genres),genreText:String(o.genreText||''),cast:arr(o.cast),directors:arr(o.directors),makers:arr(o.makers),labels:arr(o.labels),series:arr(o.series),
+    contentId:String(o.contentId||''),pid:String(o.pid||''),poster:httpsUrl(o.poster),posterSmall:httpsUrl(o.posterSmall),sampleL:arr(o.sampleL).map(httpsUrl).filter(Boolean),
+    link:affUrl(o.link),linkName:API.SOURCE_NAME||'FANZA',movie:safeMovie(o.movie),floor:['videoa','videoc','anime'].includes(o.floor)?o.floor:null,price:typeof o.price==='string'?o.price:null,
+    genreObjs:idNames(o.genreObjs),castObjs:idNames(o.castObjs),authorObjs:idNames(o.authorObjs),makerObjs:idNames(o.makerObjs),seriesObjs:idNames(o.seriesObjs),rankNo:null};
+}
 function renderWish(it){const on=wishList().includes(it.key),b=$('dvWish');b.textContent=on?'✓ 気になるリスト登録済み':'＋ 気になるリストに追加';b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));}
 // 似た作品：取得済みの作品から、同じ出演者（重め）・同じジャンルが多い順に最大4本
 function similarItems(it,n=4){
@@ -2310,6 +2341,11 @@ function openSampleMovie(it){
   const frame=$('smFrame');
   if(!frame||!it.movie||!pv||pv.item!==it)return;
   stopSampleMovie();
+  frame.appendChild(playerIframe(it));
+  const t=$('smToggle');if(t)t.classList.add('hidden');
+}
+// サンプル動画のプレイヤー（店内の詳細・リストのシアターで共通）。DMM公式プレイヤーのURLを直接読み込む（中継しない）
+function playerIframe(it){
   const f=document.createElement('iframe');
   f.title=`${it.title}：サンプル動画（DMM公式プレイヤー）`;
   f.allow='autoplay; fullscreen; encrypted-media; picture-in-picture';
@@ -2318,16 +2354,17 @@ function openSampleMovie(it){
   // プレイヤーがこのページを書き換えたり移動させたりできないように制限（新しいタブを開くのは可）
   f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-storage-access-by-user-activation');
   f.src=it.movie.url;
-  frame.appendChild(f);
-  const t=$('smToggle');if(t)t.classList.add('hidden');
+  return f;
 }
 // 音声が裏で鳴り続けないよう、iframe の src を about:blank にしてから DOM から取り除く
+function destroyPlayers(sel){document.querySelectorAll(sel).forEach(f=>{try{f.src='about:blank';}catch{}f.remove();});}
 function stopSampleMovie(){
-  document.querySelectorAll('#pvMovie iframe').forEach(f=>{try{f.src='about:blank';}catch{}f.remove();});
+  destroyPlayers('#pvMovie iframe');
   const t=$('smToggle');if(t)t.classList.remove('hidden');
 }
-window.yvStopSampleMovie=stopSampleMovie; // トップページの「店を出る」から呼ぶ
-addEventListener('pagehide',stopSampleMovie);
+function stopAllPlayers(){stopSampleMovie();closeTheater();}
+window.yvStopSampleMovie=stopAllPlayers; // トップページの「店を出る」から呼ぶ
+addEventListener('pagehide',stopAllPlayers);
 let popColor='yellow';
 function popHTML(p,i){const st=popStyle(p.color);return `<div class="popc" style="--pp:${st.paper};--pf:${st.frame};--r:${(i%2?1:-1)*(0.8+(i%3)*0.4)}deg"><div class="hd">${p.staff?'★店長イチオシ!!':'★おすすめ!!'}</div>${esc(p.text)}<small>by ${esc(p.name||'お客さん')}</small></div>`;}
 function renderPopDrawer(){
@@ -2361,7 +2398,7 @@ function closeSheet(id){$(id).classList.add('hidden');}
 document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');if(c)closeSheet(c.dataset.close);});
 for(const id of ['chat','map'])$(id).addEventListener('click',e=>{if(e.target.id===id)closeSheet(id);});
 addEventListener('keydown',e=>{
-  if(e.key==='Escape'){if(pv)closePreview();['chat','map'].forEach(closeSheet);closeList();}
+  if(e.key==='Escape'){if(pv)closePreview();['chat','map'].forEach(closeSheet);}
   else if(pv&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();navPreview(e.key==='ArrowLeft'?-1:1);}
 });
 
@@ -2434,40 +2471,8 @@ function askRule(q){
 }
 
 /* ---- 📋 一覧（ポスターグリッド） ---- */
-let listFilter='all',listTimer;
-$('bList').onclick=openList;$('lClose').onclick=closeList;
-function openList(){if(pv||S.modal)return;closeSheet('chat');closeSheet('map');renderListChips();renderList();$('list').classList.remove('hidden');}
-function closeList(){const l=$('list');if(l)l.classList.add('hidden');}
-function renderListChips(){
-  const chips=[['all','すべて'],...AISLES.map(a=>[a.k,a.n]),['leaving','今月で返却'],['pop','POPあり']];
-  $('lchips').innerHTML=chips.map(([k,n])=>`<button data-k="${k}" class="${k===listFilter?'on':''}">${esc(n)}</button>`).join('');
-}
-$('lchips').onclick=e=>{const b=e.target.closest('button');if(!b)return;listFilter=b.dataset.k;renderListChips();renderList();};
-$('lq').oninput=()=>{clearTimeout(listTimer);listTimer=setTimeout(renderList,150);};
-function renderList(){
-  const q=$('lq').value.trim().toLowerCase();
-  const arr=S.items.filter(it=>{
-    if(listFilter==='leaving'&&!it.leaving)return false;
-    if(listFilter==='pop'&&!popsFor(it).length)return false;
-    if(!['all','leaving','pop'].includes(listFilter)&&it.aisle!==listFilter)return false;
-    if(q&&![it.title,...(it.cast||[]),...(it.genres||[]),...(it.makers||[]),...(it.series||[])].join(' ').toLowerCase().includes(q))return false;
-    return true;});
-  $('lCount').textContent=`${arr.length}本 ／ 入荷数 ${S.items.length}本`;
-  $('lgrid').innerHTML=arr.map(it=>{const tags=(it.rankNo?`<span class="lrank">人気 No.${it.rankNo}</span>`:'')+(it.leaving?'<span class="ll">今月で返却</span>':'')+(popsFor(it).length?'<span class="lpop">POP</span>':'');
-    return `<button class="lcard" data-key="${esc(it.key)}"><div class="lp"><img data-key="${esc(it.key)}" alt=""></div>${tags?`<div class="ltags">${tags}</div>`:''}<b>${esc(it.title)}</b><small>${esc([it.date,(AISLE[it.aisle]||AISLE.trend).n].filter(Boolean).join(' ・ '))}</small></button>`;}).join('')||'<div class="lempty"><b>貸出中</b><span>この条件の棚は空っぽ。言葉を変えて探してみて。</span></div>';
-  observeThumbs();
-}
-let thumbIO=null;
-function observeThumbs(){
-  if(thumbIO)thumbIO.disconnect();
-  const byKey=new Map(S.items.map(i=>[i.key,i]));
-  const load=img=>{const it=byKey.get(img.dataset.key);if(!it||img.getAttribute('src'))return;
-    if(it.posterSmall){img.onerror=()=>{img.onerror=null;img.src=thumbURL(it);};img.src=it.posterSmall;}else img.src=thumbURL(it);};
-  const imgs=document.querySelectorAll('#lgrid img');
-  if('IntersectionObserver' in window){thumbIO=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){load(e.target);thumbIO.unobserve(e.target);}},{root:$('list'),rootMargin:'400px'});imgs.forEach(img=>thumbIO.observe(img));}
-  else imgs.forEach(load);
-}
-$('lgrid').onclick=e=>{const b=e.target.closest('.lcard');if(!b)return;const it=S.items.find(i=>i.key===b.dataset.key);if(it){closeList();openPreview(it,null);}};
+$('bList').onclick=()=>openListMode();
+function closeList(){closeListMode();}
 
 /* =====================================================================
    9b. 開店前のローディング（のれんをくぐってから、最初の棚が並ぶまで）
@@ -2671,6 +2676,7 @@ function ldFinish(){
   showHint(S.notice||(isTouch?'左下をなぞって移動 ／ 右側ドラッグで見回す ／ ケースをタップ ／ ? で操作ガイド':'WASD・矢印で移動 ／ ドラッグで見回す ／ クリックで手に取る ／ ? で操作ガイド'),S.notice?9000:6000);
   initQuick();
   mainDirty=true;
+  syncModeToggle(); // 開店前の画面が終わってから、リスト表示に切り替えられる
 }
 // 1行の操作ヒント：数秒ごとに穏やかにフェードして入れ替える
 let ldTipT=0;
@@ -2736,7 +2742,10 @@ function updateClerk(dt,now){
   if(cp.blinkEnd&&now>cp.blinkEnd){cp.headMat.map=cp.texOpen;cp.blinkEnd=0;}
   if(cp.bubble)cp.bubble.visible=S.phase==='store'&&dist<6&&P.z>ROOM.z0;
 }
+let rafId=0;
 function frame(now){
+  if(S.paused){rafId=0;return;} // リスト表示・詳細の間は店内の描画ループを止める（店内に戻ると再開）
+  if(DEBUG)DEBUG.frames=(DEBUG.frames||0)+1;
   const dt=Math.min(0.05,(now-last)/1000);last=now;
   if(S.phase==='start'){patrolStep(dt);mainDirty=true;}
   else if(ld){if(ld.phase==='fly')mainDirty=true;}
@@ -2753,7 +2762,445 @@ function frame(now){
   if(mainDirty&&!(ld&&ld.phase==='show')){renderer.render(scene,camera);mainDirty=false;if(DEBUG){DEBUG.scene=scene;DEBUG.calls=renderer.info.render.calls;DEBUG.tris=renderer.info.render.triangles;DEBUG.n++;}}
   if(pv){pvUpdate(dt,now);if(pv){if(pv.phase!=='open')mainDirty=true;pvRenderer.render(pvScene,camera);}}
   else if(ld){try{ldUpdate(dt,now);}catch(e){console.error(e);ldAbort();}if(ld)pvRenderer.render(pvScene,camera);}
-  requestAnimationFrame(frame);
+  rafId=requestAnimationFrame(frame);
+}
+
+/* =====================================================================
+   12. リスト表示（全画面）とリスト用の作品詳細・シアター
+   - 年齢確認と開店前の画面が終わるまで開かない（そのため女優・マスタのAPIもそれまで呼ばない）
+   - 棚の一覧は取得済みの在庫（S.catalog）から作る。APIを呼ぶのは、利用者が絞り込みを押したときと「同じシリーズの作品」だけ
+   - 開いている間は店内の描画ループを止め、WASD・矢印キーを無効にする
+   - 公式画像は <img> のまま無加工（object-fit: contain・border-radius: 0）。画像の上に文字・ボタンを重ねない
+   ===================================================================== */
+const LM={open:false,view:'home',res:null,heroI:0,heroT:0,heroList:[],items:new Map(),cache:new Map(),sugT:0,sugSeq:0,sugSel:-1,sugList:[],
+  detail:null,detailSeq:0,actors:new Map(),gpanel:false,gKana:'',gTimer:0,gSeq:0};
+const lmCanOpen=()=>S.phase==='store'&&!ld&&!pv;
+const searchOpen=()=>!$('shelfbar').classList.contains('hidden');
+const sugOpen=()=>!$('lmSug').classList.contains('hidden');
+function uiBlock(){return LM.open||!!LM.detail||searchOpen()||LM.gpanel;}
+function clearKeys(){for(const k in keys)keys[k]=false;joy=null;}
+// 店内の描画ループ：リスト表示・詳細・検索欄の入力中は止める
+function syncPause(){
+  const want=LM.open||!!LM.detail||document.activeElement===$('sq');
+  if(want===!!S.paused)return;
+  S.paused=want;
+  if(want){clearKeys();return;}
+  last=performance.now();mainDirty=true;
+  if(!rafId)rafId=requestAnimationFrame(frame);
+}
+function syncModeToggle(){
+  const ok=lmCanOpen()||LM.open;
+  document.querySelectorAll('.modetog [data-view]').forEach(b=>{b.setAttribute('aria-pressed',String((b.dataset.view==='list')===LM.open));b.disabled=!ok;});
+  $('wishBtn').disabled=!ok;
+}
+document.querySelectorAll('.modetog [data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.view==='list')openListMode();else closeListMode();});
+$('wishBtn').onclick=()=>openListMode('wish');
+$('lmWish').onclick=()=>showWish();
+// ---- 店内の検索バー（［検索］で横に開く）----
+function setSearchOpen(open){
+  if(open&&S.phase!=='store')return;
+  $('shelfbar').classList.toggle('hidden',!open);$('searchBtn').setAttribute('aria-expanded',String(open));
+  if(open){clearKeys();setTimeout(()=>$('sq').focus(),0);}else if(document.activeElement===$('sq'))$('sq').blur();
+  syncPause();
+}
+$('searchBtn').onclick=()=>setSearchOpen(!searchOpen());
+$('sq').addEventListener('focus',syncPause);$('sq').addEventListener('blur',()=>setTimeout(syncPause,0));
+canvas.addEventListener('pointerdown',()=>{if(searchOpen())setSearchOpen(false);},true);
+// ---- Escape：最前面の層を1つだけ閉じる（シアター／拡大 → 詳細 → 全ジャンル一覧 → 検索の展開）----
+function closeTopLayer(){
+  if(!$('theater').classList.contains('hidden')){closeTheater();return true;}
+  if(!$('zoom').classList.contains('hidden')){closeZoom();return true;}
+  if(LM.detail){closeDetail();return true;}
+  if(LM.gpanel){setGPanel(false);return true;}
+  if(LM.open&&sugOpen()){hideSug();return true;}
+  if(searchOpen()){setSearchOpen(false);return true;}
+  return false;
+}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&closeTopLayer()){e.preventDefault();e.stopImmediatePropagation();}},true);
+
+// ---- 開く・閉じる ----
+function openListMode(view){
+  if(!LM.open){
+    if(!lmCanOpen())return;
+    closeSheet('chat');closeSheet('map');setHelp(false);if(searchOpen())setSearchOpen(false);guide=null;
+    LM.open=true;$('lm').classList.remove('hidden');document.body.classList.add('lmopen');
+    if(view!=='wish'){LM.view='home';LM.res=null;}
+  }
+  if(view==='wish')showWish();else lmRender();
+  syncCorner();syncModeToggle();syncPause();
+}
+function closeListMode(){
+  if(!LM.open)return;
+  closeTheater();closeZoom();closeDetail(true);setGPanel(false);hideSug();
+  LM.open=false;$('lm').classList.add('hidden');document.body.classList.remove('lmopen');heroStop();
+  syncModeToggle();syncPause();
+}
+// ---- データ ----
+const lmPool=()=>S.source==='api'?S.catalog.filter(i=>i&&i.src==='api'):[];
+function reg(list){for(const it of list)if(it&&it.key)LM.items.set(it.key,it);return list;}
+const GENERIC_GENRE=/^(ハイビジョン|独占配信|4K|8K|デジモ|サンプル動画|配信専用|FANZA配信限定|単品|セット商品|期間限定セール)$/;
+function topBy(pool,fn,min=2,n=2){ // [{id,name,list}] 件数の多い順
+  const m=new Map();
+  for(const it of pool){for(const o of fn(it)||[]){if(!o||!o.id)continue;const e=m.get(o.id)||{id:o.id,name:o.name,list:[]};if(!e.list.includes(it))e.list.push(it);m.set(o.id,e);}}
+  return [...m.values()].filter(e=>e.list.length>=min).sort((a,b)=>b.list.length-a.list.length||(a.name<b.name?-1:1)).slice(0,n);
+}
+const genreGroups=(pool,min,n)=>topBy(pool,it=>(it.genreObjs||[]).filter(g=>!GENERIC_GENRE.test(g.name)),min,n);
+function rankedPool(pool){const r=pool.filter(i=>i.rankNo!=null).sort((a,b)=>a.rankNo-b.rankNo);return r.length?r:pool;}
+const dayKey=()=>new Date().toISOString().slice(0,10);
+function recommendPool(pool){return [...pool].map(it=>({it,s:(it.movie?400:0)+(it.sampleL&&it.sampleL.length?200:0)+hashStr(it.key+dayKey())%400})).sort((a,b)=>b.s-a.s).map(o=>o.it);}
+function apiBase(path){const base=API.PROXY_ENDPOINT||'';return new URL(base.replace(/\/api\/items(\?.*)?$/,path),location.href);}
+async function getJSON(u,ms){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms||API.TIMEOUT_MS||75000);
+  try{const r=await fetch(u,{signal:ac.signal,headers:{Accept:'application/json'}});let b=null;try{b=await r.json();}catch{}
+    if(!r.ok){const e=new Error((b&&b.error&&b.error.message)||`HTTP ${r.status}`);throw e;}return b;}
+  finally{clearTimeout(t);}}
+// 絞り込みの一覧（利用者が押したときだけ呼ぶ）。同じ条件は使い回す
+async function lmFetch(q){
+  if(API.MODE==='mock'){const kw=String(q.keyword||'').toLowerCase();const list=API_MOCK.filter(r=>!kw||r.title.toLowerCase().includes(kw));
+    return {items:reg(prepare(list.map((r,i)=>apiItem(r,i)).filter(Boolean))),next:null,total:list.length};}
+  if(proxyUnavailableHere(API.PROXY_ENDPOINT||''))throw new Error('この公開ページではAPI中継サーバー（server.py）が動いていません');
+  const u=apiBase('/api/items');
+  for(const [k,v] of Object.entries({keyword:q.keyword,offset:q.offset||1,hits:q.hits||40,sort:q.sort||'rank',floor:q.floor,article:q.article,article_id:q.article_id}))if(v!==undefined&&v!==null&&v!=='')u.searchParams.set(k,v);
+  if(LM.cache.has(u.href))return LM.cache.get(u.href);
+  const j=await getJSON(u.href);
+  const res=(j&&j.result)||{};
+  const items=prepare((Array.isArray(res.items)?res.items:[]).map((r,i)=>{const it=apiItem(r,i);if(it)it.rankNo=null;return it;}).filter(Boolean));
+  const out={items:reg(items),next:res.next_offset??null,total:Number(res.total_count)||null};
+  LM.cache.set(u.href,out);if(LM.cache.size>120)LM.cache.delete(LM.cache.keys().next().value);
+  return out;
+}
+async function masters(kind,params){
+  if(API.MODE==='mock'||proxyUnavailableHere(API.PROXY_ENDPOINT||''))return [];
+  const u=apiBase('/api/masters/'+kind);
+  for(const [k,v] of Object.entries(params))if(v!==undefined&&v!=='')u.searchParams.set(k,v);
+  const j=await getJSON(u.href,15000);
+  return ((j&&j.result&&j.result.items)||[]).filter(x=>x&&/^\d+$/.test(String(x.id))&&x.name);
+}
+// ---- カード（縦長のパッケージ画像。画像の上には何も重ねない）----
+const fmtMeta=it=>[it.dateDisplay||it.date,it.min&&`${it.min}分`].filter(Boolean).join(' ・ ');
+function phHTML(it){return `<span class="lm-ph" aria-hidden="true">${esc([...(it.title||'？')][0])}</span>`;}
+function imgHTML(url,alt=''){return `<img src="${esc(url)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer-when-downgrade">`;}
+function cardHTML(it,o={}){
+  reg([it]);const img=it.posterSmall||it.poster;
+  return `<button type="button" class="lm-card" data-k="${esc(it.key)}"><span class="lm-thumb">${img?imgHTML(img):phHTML(it)}</span>`
+    +(o.rank?`<span class="lm-crank">No.${o.rank}</span>`:'')+`<span class="lm-ct">${esc(it.title)}</span><span class="lm-cm">${esc(fmtMeta(it))}</span></button>`;
+}
+function shelfHTML(id,title,list,o={}){
+  if(!list.length)return '';
+  return `<section class="lm-shelf" data-shelf="${esc(id)}"><div class="lm-shead"><h2>${o.titleHTML||esc(title)}</h2>${o.sub?`<span class="lm-ssub">${esc(o.sub)}</span>`:''}<span class="lm-sp"></span>`
+    +`<button type="button" class="lm-arr" data-dir="-1" aria-label="${esc(title)}：前へ">‹</button><button type="button" class="lm-arr" data-dir="1" aria-label="${esc(title)}：次へ">›</button>`
+    +`<button type="button" class="lm-more" ${o.more}>すべて見る ›</button></div>`
+    +`<div class="lm-track">${list.slice(0,20).map((it,i)=>cardHTML(it,{rank:o.rank?(it.rankNo||i+1):0})).join('')}</div></section>`;
+}
+const artAttr=(kind,o,floor)=>`data-art="${kind}" data-id="${esc(o.id)}" data-name="${esc(o.name)}"${floor!=null?` data-floor="${esc(floor)}"`:''}`;
+// ---- 描画 ----
+function lmRender(){
+  if(!LM.open)return;
+  renderTags();
+  if(LM.view==='home')renderHome();else renderResults();
+}
+function renderTags(){
+  const pool=lmPool(), gs=genreGroups(pool,1,12), cur=LM.view==='res'&&LM.res&&LM.res.q&&LM.res.q.article==='genre'?LM.res.q.article_id:null;
+  $('lmTags').innerHTML=`<button type="button" class="lm-tag" data-tag="all" aria-pressed="${LM.view==='home'}">すべて</button>`
+    +gs.map(g=>`<button type="button" class="lm-tag" ${artAttr('genre',g)} aria-pressed="${cur===g.id}">${esc(g.name)}</button>`).join('');
+}
+function renderHome(){
+  heroStop();
+  const pool=lmPool(), body=$('lmBody');
+  if(!pool.length){
+    body.innerHTML=`<p class="lm-note">${S.source==='api'?'棚に作品がありません。':'作品データを取得できていないため、リストは表示できません。時間をおいて開き直してください。'}</p>`;return;
+  }
+  const md=curMode(), top=rankedPool(pool), fl=S.mode.floor;
+  LM.heroList=top.slice(0,5);if(LM.heroI>=LM.heroList.length)LM.heroI=0;
+  let h=`<section class="lm-hero" id="lmHero" aria-roledescription="カルーセル" aria-label="${esc(md.rank?'人気ランキング':md.label)}"></section>`;
+  h+=shelfHTML('rank',md.rank?'人気ランキング':md.label,top,{rank:md.rank,more:'data-res="rank"'});
+  h+=shelfHTML('new','新着作品',[...pool].sort((a,b)=>(b.date||'').localeCompare(a.date||'')),{more:'data-res="new"'});
+  h+=shelfHTML('rec','おすすめ',recommendPool(pool),{more:'data-res="rec"'});
+  for(const g of topBy(pool,it=>(it.makerObjs||[]).slice(0,1),2,2))
+    h+=shelfHTML('maker:'+g.id,'注目メーカーの棚',g.list,{titleHTML:`注目メーカーの棚 <button type="button" class="lk" ${artAttr('maker',g,fl)}>${esc(g.name)}</button>`,more:artAttr('maker',g,fl)});
+  for(const g of topBy(pool,it=>(it.seriesObjs||[]).slice(0,1),2,2))
+    h+=shelfHTML('series:'+g.id,'人気シリーズの棚',g.list,{titleHTML:`人気シリーズの棚 <button type="button" class="lk" ${artAttr('series',g,fl)}>${esc(g.name)}</button>`,more:artAttr('series',g,fl)});
+  if(fl==='anime'){const au=topBy(pool,it=>(it.authorObjs||[]).slice(0,1),2,2);for(const g of (au.length?au:topBy(pool,it=>(it.authorObjs||[]).slice(0,1),1,2)))
+    h+=shelfHTML('author:'+g.id,'注目作家・原画家の棚',g.list,{titleHTML:`注目作家・原画家の棚 <button type="button" class="lk" ${artAttr('author',g,fl)}>${esc(g.name)}</button>`,more:artAttr('author',g,fl)});}
+  for(const g of genreGroups(pool,3,4))
+    h+=shelfHTML('genre:'+g.id,'ジャンル別の棚',g.list,{titleHTML:`ジャンル別の棚 <button type="button" class="lk" ${artAttr('genre',g,fl)}>${esc(g.name)}</button>`,more:artAttr('genre',g,fl)});
+  body.innerHTML=h;body.scrollTop=0;
+  renderHero();heroStart();
+}
+// ---- ヒーローバナー（上位5本。自動で切り替え・インジケーターで選べる）----
+function renderHero(){
+  const el=$('lmHero');if(!el)return;
+  const list=LM.heroList,it=list[LM.heroI];if(!it){el.remove();return;}
+  reg([it]);
+  const vis=(it.sampleL||[])[0]||it.poster||it.posterSmall, g=(it.genreObjs||[])[0];
+  el.innerHTML=`<div class="lm-hero-txt"><span class="lm-hero-rank">${curMode().rank?`人気 No.${it.rankNo||LM.heroI+1}`:esc(curMode().label)}</span>`
+    +`<h2 class="lm-hero-title">${esc(it.title)}</h2><p class="lm-hero-sub">${esc([it.dateDisplay,it.min&&`${it.min}分`,g&&g.name].filter(Boolean).join(' ・ '))}</p>`
+    +`<div class="lm-hero-act"><button type="button" class="btn-coral" data-k="${esc(it.key)}">詳細</button><button type="button" class="btn-round" data-wish="${esc(it.key)}" aria-pressed="${isWished(it)}" aria-label="気になるリストに追加">🔖</button></div></div>`
+    +`<div class="lm-hero-vis">${vis?imgHTML(vis):phHTML(it)}</div>`
+    +`<div class="lm-hero-ind" role="tablist" aria-label="表示する作品">${list.map((x,i)=>`<button type="button" role="tab" data-hero="${i}" aria-current="${i===LM.heroI}" aria-label="${i+1}本目"></button>`).join('')}</div>`;
+}
+function heroStop(){clearInterval(LM.heroT);LM.heroT=0;}
+function heroStart(){heroStop();if(LM.heroList.length>1)LM.heroT=setInterval(()=>{if(!LM.open||LM.view!=='home'||LM.detail||!$('theater').classList.contains('hidden'))return;LM.heroI=(LM.heroI+1)%LM.heroList.length;renderHero();},6000);}
+// ---- 絞り込みの一覧（棚一覧に戻る）----
+async function showResults(title,q,opt={}){
+  LM.view='res';LM.res={title,q,items:[],next:null,total:null,loading:!!q,error:'',local:opt.local||null,wish:!!opt.wish};
+  if(opt.local){LM.res.items=opt.local;LM.res.loading=false;}
+  setGPanel(false);hideSug();lmRender();$('lmBody').scrollTop=0;
+  if(!q)return;
+  const r=LM.res;
+  try{const out=await lmFetch(q);if(LM.res!==r)return;r.items=out.items;r.next=out.next;r.total=out.total;}
+  catch(err){if(LM.res!==r)return;r.error=err.message||'取得できませんでした';}
+  r.loading=false;if(LM.open&&LM.res===r)renderResults();
+}
+async function moreResults(){
+  const r=LM.res;if(!r||!r.q||r.next==null||r.loading)return;
+  r.loading=true;renderResults();
+  try{const out=await lmFetch({...r.q,offset:r.next});if(LM.res!==r)return;const have=new Set(r.items.map(i=>i.key));r.items=r.items.concat(out.items.filter(i=>!have.has(i.key)));r.next=out.next;}
+  catch(err){r.error=err.message||'取得できませんでした';}
+  r.loading=false;if(LM.res===r)renderResults();
+}
+function renderResults(){
+  heroStop();
+  const r=LM.res;if(!r)return renderHome();
+  const n=r.total!=null?`${r.total.toLocaleString()}本`:`${r.items.length}本`;
+  $('lmBody').innerHTML=`<div class="lm-rhead"><button type="button" class="lm-back" data-tag="all">← 棚一覧に戻る</button><h2>${esc(r.title)}</h2><span class="lm-ssub">${r.loading&&!r.items.length?'読み込み中…':esc(n)}</span></div>`
+    +(r.error?`<p class="lm-note">${esc(r.error)}</p>`:'')
+    +(!r.loading&&!r.error&&!r.items.length?`<p class="lm-note">${r.wish?'気になるリストはまだ空です。作品の 🔖 で追加できます。':'該当する作品がありません。'}</p>`:'')
+    +`<div class="lm-grid">${r.items.map(it=>cardHTML(it)).join('')}</div>`
+    +(r.next!=null&&r.q?`<div class="lm-pager"><button type="button" class="lm-back" data-act="more" ${r.loading?'disabled':''}>${r.loading?'読み込み中…':'もっと見る'}</button></div>`:'');
+}
+function goArticle(kind,id,name,floor){
+  if(!/^\d+$/.test(String(id||'')))return;
+  const label={genre:'ジャンル',maker:'メーカー',series:'シリーズ',author:'作家・原画家',actress:'出演'}[kind]||'';
+  const fl=floor!=null&&floor!==''?floor:(S.mode.floor||'videoa');
+  showResults(`${label}：${name}`,{article:kind,article_id:id,floor:fl,sort:'rank',hits:40});
+}
+function showWish(){
+  const d=wishData(), pool=new Map(lmPool().map(i=>[i.key,i]));
+  const list=wishList().slice().reverse().map(k=>pool.get(k)||fromSnap(d[k])).filter(Boolean);
+  if(!LM.open)return openListMode('wish');
+  showResults('気になるリスト',null,{local:reg(list),wish:true});
+}
+function lmWishSync(){
+  document.querySelectorAll('[data-wish]').forEach(b=>{const it=LM.items.get(b.dataset.wish);if(it)b.setAttribute('aria-pressed',String(isWished(it)));});
+  const w=$('lmdWish');if(w&&LM.detail){const on=isWished(LM.detail);w.setAttribute('aria-pressed',String(on));w.textContent=on?'✓ リストに追加済み':'🔖 リストに追加';}
+}
+// ---- クリック（リスト表示）----
+$('lm').addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t||t.disabled)return;
+  if(t.dataset.hero!=null){LM.heroI=+t.dataset.hero;renderHero();heroStart();return;}
+  if(t.dataset.wish){const it=LM.items.get(t.dataset.wish);if(it)toggleWish(it);return;}
+  if(t.dataset.art){goArticle(t.dataset.art,t.dataset.id,t.dataset.name,t.dataset.floor);return;}
+  if(t.dataset.tag==='all'){LM.view='home';LM.res=null;setGPanel(false);lmRender();$('lmBody').scrollTop=0;return;}
+  if(t.dataset.res){const pool=lmPool();
+    if(t.dataset.res==='rank')showResults(curMode().rank?'人気ランキング':curMode().label,null,{local:rankedPool(pool)});
+    else if(t.dataset.res==='rec')showResults('おすすめ',null,{local:recommendPool(pool)});
+    else if(t.dataset.res==='new')showResults('新着作品',{sort:'date',floor:S.mode.floor,hits:40});
+    return;}
+  if(t.dataset.act==='more'){moreResults();return;}
+  if(t.classList.contains('lm-arr')){const tr=t.closest('.lm-shelf').querySelector('.lm-track');tr.scrollBy({left:(+t.dataset.dir)*tr.clientWidth*0.85,behavior:LD_REDUCED?'auto':'smooth'});return;}
+  if(t.dataset.k){const it=LM.items.get(t.dataset.k);if(it)openDetail(it);return;}
+  if(t.dataset.floor!=null&&t.closest('#lmFloors')){lmSetFloor(t.dataset.floor);return;}
+  if(t.dataset.sug!=null){pickSug(+t.dataset.sug);return;}
+  if(t.dataset.kana!=null){LM.gKana=LM.gKana===t.dataset.kana?'':t.dataset.kana;renderKana();loadGenres();return;}
+});
+async function lmSetFloor(fl){
+  if(S.source!=='api'||S.restocking||fl===S.mode.floor)return syncCorner();
+  LM.view='home';LM.res=null;LM.heroI=0;
+  await setCorner({floor:fl}); // 店内の棚も同じフロアに入れ替える（1回だけ取得）
+  if(LM.open){lmRender();$('lmBody').scrollTop=0;}
+}
+// 画像が読めなかったときは、枠の中に頭文字を出す（画像の上に重ねるのではなく、画像の代わり）
+for(const id of ['lm','lmd'])$(id).addEventListener('error',e=>{const im=e.target;if(im&&im.tagName==='IMG'){const s=document.createElement('span');s.className='lm-ph';s.setAttribute('aria-hidden','true');s.textContent='…';im.replaceWith(s);}},true);
+// ---- 検索欄：入力するとジャンル・メーカー・シリーズ（アニメは作家も）の候補。選ぶとその条件の一覧 ----
+$('lmq').addEventListener('input',()=>{clearTimeout(LM.sugT);LM.sugT=setTimeout(loadSug,250);});
+$('lmq').addEventListener('focus',()=>{if($('lmq').value.trim())loadSug();});
+$('lmq').addEventListener('keydown',e=>{
+  e.stopPropagation();
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(!sugOpen())return;e.preventDefault();const n=LM.sugList.length;LM.sugSel=(LM.sugSel+(e.key==='ArrowDown'?1:-1)+n)%n;markSug();}
+  else if(e.key==='Enter'){e.preventDefault();if(sugOpen()&&LM.sugSel>=0)pickSug(LM.sugSel);else{const q=$('lmq').value.trim();if(q){hideSug();showResults(`「${q}」の検索結果`,{keyword:q,floor:S.mode.floor,hits:40});}}}
+});
+async function loadSug(){
+  const q=$('lmq').value.trim(),seq=++LM.sugSeq;
+  if(!q){hideSug();return;}
+  const fl=S.mode.floor||'videoa';
+  const kinds=[['genres','genre','ジャンル'],['makers','maker','メーカー'],['series','series','シリーズ'],...(fl==='anime'?[['authors','author','作家']]:[])];
+  const got=await Promise.all(kinds.map(([k])=>masters(k,{floor:fl,keyword:q,hits:5}).catch(()=>[])));
+  if(seq!==LM.sugSeq||!LM.open)return;
+  LM.sugList=[{kw:q},...kinds.flatMap(([,a,l],i)=>got[i].map(x=>({art:a,label:l,id:String(x.id),name:x.name})))];
+  LM.sugSel=-1;
+  $('lmSug').innerHTML=LM.sugList.map((s,i)=>s.kw!=null?`<button type="button" role="option" data-sug="${i}"><span class="k">作品名</span><span>「${esc(s.kw)}」で探す</span></button>`
+    :`<button type="button" role="option" data-sug="${i}"><span class="k">${esc(s.label)}</span><span>${esc(s.name)}</span></button>`).join('');
+  $('lmSug').classList.remove('hidden');$('lmq').setAttribute('aria-expanded','true');
+}
+function markSug(){[...$('lmSug').children].forEach((b,i)=>b.setAttribute('aria-selected',String(i===LM.sugSel)));}
+function hideSug(){LM.sugSeq++;$('lmSug').classList.add('hidden');$('lmq').setAttribute('aria-expanded','false');}
+function pickSug(i){
+  const s=LM.sugList[i];if(!s)return;hideSug();$('lmq').blur();
+  if(s.kw!=null)showResults(`「${s.kw}」の検索結果`,{keyword:s.kw,floor:S.mode.floor,hits:40});
+  else{$('lmq').value=s.name;goArticle(s.art,s.id,s.name,S.mode.floor||'videoa');}
+}
+// ---- 全ジャンル一覧（キーワード・50音で絞り込み）----
+const KANA='あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわ';
+function setGPanel(open){
+  LM.gpanel=!!open;$('lmGenres').classList.toggle('hidden',!open);$('lmAllG').setAttribute('aria-expanded',String(!!open));
+  if(open){clearKeys();renderKana();loadGenres();}
+}
+$('lmAllG').onclick=()=>setGPanel(!LM.gpanel);
+$('lmGx').onclick=()=>setGPanel(false);
+$('lmGq').addEventListener('input',()=>{clearTimeout(LM.gTimer);LM.gTimer=setTimeout(loadGenres,250);});
+$('lmGq').addEventListener('keydown',e=>e.stopPropagation());
+function renderKana(){$('lmKana').innerHTML=[...KANA].map(k=>`<button type="button" data-kana="${k}" aria-pressed="${LM.gKana===k}">${k}</button>`).join('');}
+async function loadGenres(){
+  const seq=++LM.gSeq,fl=S.mode.floor||'videoa';
+  $('lmGlist').innerHTML='<p class="lm-note">読み込み中…</p>';
+  let list=[];
+  try{list=await masters('genres',{floor:fl,keyword:$('lmGq').value.trim(),initial:LM.gKana,hits:100});}catch{list=null;}
+  if(seq!==LM.gSeq)return;
+  if(list&&!list.length&&API.MODE!=='proxy')list=null;
+  if(!list){ // 使えないときは取得済みの作品のジャンルから
+    const kw=$('lmGq').value.trim();list=genreGroups(lmPool(),1,200).filter(g=>!kw||g.name.includes(kw));
+  }
+  $('lmGlist').innerHTML=list.length?list.map(g=>`<button type="button" class="lm-tag" ${artAttr('genre',g,S.mode.floor||'videoa')}>${esc(g.name)}</button>`).join(''):'<p class="lm-note">該当するジャンルがありません。</p>';
+}
+$('lmGenres').addEventListener('click',e=>{const b=e.target.closest('[data-art]');if(b){e.stopPropagation();setGPanel(false);goArticle(b.dataset.art,b.dataset.id,b.dataset.name,b.dataset.floor);}});
+
+/* ---- リスト用の作品詳細（全画面） ---- */
+function openDetail(it){
+  if(!it)return;
+  closeTheater();closeZoom();hideSug();setGPanel(false);
+  LM.detail=it;const seq=++LM.detailSeq;
+  $('lmdIn').innerHTML=detailHTML(it);
+  $('lmd').classList.remove('hidden');$('lmd').querySelector('.lmd-scroll').scrollTop=0;
+  syncPause();
+  loadActors(it,seq);loadSeries(it,seq);loadSimilar(it,seq);
+  setTimeout(()=>{if(LM.detail===it)$('lmdX').focus({preventScroll:true});},0);
+}
+function closeDetail(quiet){
+  if(!LM.detail)return;
+  closeTheater();closeZoom();
+  LM.detail=null;LM.detailSeq++;$('lmd').classList.add('hidden');$('lmdIn').innerHTML='';
+  if(!quiet)syncPause();
+}
+$('lmdX').onclick=()=>closeDetail();
+function detailHTML(it){
+  reg([it]);
+  const vis=(it.sampleL||[])[0]||it.poster||it.posterSmall, fl=it.floor||S.mode.floor||'videoa';
+  const gs=(it.genreObjs||[]).slice(0,4);
+  const meta=[it.dateDisplay&&`<span>${esc(it.dateDisplay)}</span>`,it.min&&`<span>${it.min}分</span>`,
+    gs.length&&`<span>${gs.map(g=>g.id?`<button type="button" class="lk" ${artAttr('genre',g,fl)}>${esc(g.name)}</button>`:esc(g.name)).join('、')}</span>`].filter(Boolean).join('<span class="dot" aria-hidden="true"> ・ </span>');
+  const wish=isWished(it);
+  const link=it.link?`<a class="lmd-go" id="lmdGo" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer sponsored">FANZAで作品を見る ↗</a>`:`<span class="lmd-go off" aria-disabled="true">FANZAで作品を見る ↗</span>`;
+  const links=(arr,kind)=>(arr||[]).map(o=>o.id?`<button type="button" class="lk" ${artAttr(kind,o,fl)}>${esc(o.name)}</button>`:esc(o.name)).join('、');
+  const castObjs=it.castObjs||[], authors=it.authorObjs||[], maker=(it.makerObjs||[])[0], series=(it.seriesObjs||[])[0];
+  const row1=[['監督',esc((it.directors||[]).join('、'))],['出演',links(castObjs.slice(0,8),'actress')],['作者・原画',links(authors,'author')]].filter(([,v])=>v);
+  const row2=[['収録時間',it.min?`${it.min}分`:''],['品番',esc(it.contentId||it.pid)],['メーカー',maker?links([maker],'maker'):''],['シリーズ',series?links([series],'series'):'']].filter(([,v])=>v);
+  const kv=([k,v])=>`<div class="lmd-kv"><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+  const samples=(it.sampleL||[]);
+  const castSec=castObjs.length?`<section class="lmd-sec" id="lmdCastSec"><h3 class="lmd-h">キャスト</h3><div class="lmd-cast">${castObjs.slice(0,12).map(o=>`<button type="button" class="lmd-actor" ${o.id?artAttr('actress',o,fl):'disabled'}><span class="lmd-face" data-aid="${esc(o.id)}"><span class="lmd-ini" aria-hidden="true">${esc([...o.name][0]||'？')}</span></span><b>${esc(o.name)}</b></button>`).join('')}</div></section>`
+    :authors.length?`<section class="lmd-sec" id="lmdCastSec"><h3 class="lmd-h">作者・原画家</h3><div class="lmd-cast">${authors.slice(0,12).map(o=>`<button type="button" class="lmd-actor" ${o.id?artAttr('author',o,fl):'disabled'}><span class="lmd-face"><span class="lmd-ini" aria-hidden="true">${esc([...o.name][0]||'？')}</span></span><b>${esc(o.name)}</b></button>`).join('')}</div></section>`:'';
+  return `<div class="lmd-hero"><div class="lmd-txt"><h2 class="lmd-title">${esc(it.title)}</h2><p class="lmd-meta">${meta}</p>`
+    +`<div class="lmd-acts">${link}${it.movie?`<button type="button" class="lmd-btn" data-act="movie">▷ サンプル動画</button>`:''}`
+    +`<button type="button" class="lmd-btn" id="lmdWish" data-act="wish" aria-pressed="${wish}">${wish?'✓ リストに追加済み':'🔖 リストに追加'}</button>`
+    +`<button type="button" class="lmd-btn" data-act="shelf">🏪 棚で見る</button></div>`
+    +`${it.price?`<p class="lmd-note">価格（取得時点）：${esc(it.price)}</p>`:''}</div>`
+    +`<div class="lmd-vis">${vis?imgHTML(vis):phHTML(it)}</div></div>`
+    +(samples.length?`<section class="lmd-sec" id="lmdSamples"><h3 class="lmd-h">サンプル画像</h3><div class="lmd-samples">${samples.map((u,i)=>`<button type="button" class="lmd-sample" data-zoom="${i}" aria-label="サンプル画像 ${i+1} を拡大">${imgHTML(u)}</button>`).join('')}</div></section>`:'')
+    +`<section class="lmd-sec"><dl class="lmd-spec"><div class="lmd-srow">${row1.map(kv).join('')}</div><div class="lmd-srow">${row2.map(kv).join('')}</div></dl></section>`
+    +castSec
+    +(series&&series.id?`<section class="lmd-sec hidden" id="lmdSeries"><h3 class="lmd-h">同じシリーズの作品</h3><div class="lm-track" id="lmdSeriesT"></div></section>`:'')
+    +`<section class="lmd-sec hidden" id="lmdSim"><h3 class="lmd-h">似た作品</h3><div class="lm-track" id="lmdSimT"></div></section>`
+    +`<p class="lmd-credit">作品データ・画像：FANZA Webサービス</p>`;
+}
+$('lmd').addEventListener('click',e=>{
+  const t=e.target.closest('button');const it=LM.detail;if(!t||!it||t.disabled)return;
+  if(t.dataset.act==='movie'){openTheater(it);return;}
+  if(t.dataset.act==='wish'){toggleWish(it);return;}
+  if(t.dataset.act==='shelf'){showOnShelf(it);return;}
+  if(t.dataset.zoom!=null){const u=(it.sampleL||[])[+t.dataset.zoom];if(u)openZoom(u,`${it.title}（サンプル画像 ${+t.dataset.zoom+1}/${it.sampleL.length}）`);return;}
+  if(t.dataset.art){const {art,id,name,floor}=t.dataset;closeDetail();goArticle(art,id,name,floor);return;}
+  if(t.dataset.k){const x=LM.items.get(t.dataset.k);if(x&&x!==it)openDetail(x);return;}
+});
+// 出演者の顔写真（公式画像・無加工。写真がなければ頭文字のまま）
+async function loadActors(it,seq){
+  const ids=(it.castObjs||[]).map(o=>o.id).filter(Boolean).slice(0,12);if(!ids.length||API.MODE==='mock')return;
+  const need=ids.filter(i=>!LM.actors.has(i));
+  if(need.length&&!proxyUnavailableHere(API.PROXY_ENDPOINT||'')){
+    try{const u=apiBase('/api/actresses');u.searchParams.set('ids',need.join(','));const j=await getJSON(u.href,12000);
+      for(const a of (j&&j.actresses)||[])if(a&&a.id&&(a.image_url===null||httpsUrl(a.image_url)))LM.actors.set(String(a.id),a.image_url?httpsUrl(a.image_url):null);}catch{}
+  }
+  if(seq!==LM.detailSeq)return;
+  document.querySelectorAll('#lmd .lmd-face[data-aid]').forEach(f=>{const url=LM.actors.get(f.dataset.aid);if(url&&!f.querySelector('img'))f.innerHTML=imgHTML(url);});
+}
+async function loadSeries(it,seq){
+  const s=(it.seriesObjs||[])[0];if(!s||!s.id)return;
+  let list=[];try{list=(await lmFetch({article:'series',article_id:s.id,floor:it.floor||S.mode.floor||'videoa',sort:'date',hits:24})).items;}catch{return;}
+  if(seq!==LM.detailSeq)return;
+  list=list.filter(x=>x.key!==it.key);if(!list.length)return;
+  $('lmdSeriesT').innerHTML=list.slice(0,20).map(x=>cardHTML(x)).join('');$('lmdSeries').classList.remove('hidden');
+}
+// 似た作品：取得済みの作品から（同じ出演者・同じジャンル）。3本に満たないときだけ、ジャンルで1回取得
+function similarFrom(it,pool){
+  const cast=new Set((it.castObjs||[]).map(o=>o.id||o.name)),gen=new Set((it.genreObjs||[]).filter(g=>!GENERIC_GENRE.test(g.name)).map(g=>g.id||g.name)),seen=new Set([it.key]),out=[];
+  for(const x of pool){if(!x||seen.has(x.key)||x.src!=='api')continue;seen.add(x.key);
+    const s=(x.castObjs||[]).filter(o=>cast.has(o.id||o.name)).length*3+(x.genreObjs||[]).filter(g=>gen.has(g.id||g.name)).length;if(s>0)out.push({x,s});}
+  return out.sort((a,b)=>b.s-a.s||hashStr(a.x.key+it.key)-hashStr(b.x.key+it.key)).map(o=>o.x);
+}
+async function loadSimilar(it,seq){
+  let list=similarFrom(it,[...lmPool(),...LM.items.values()]).slice(0,12);
+  const g=(it.genreObjs||[]).find(x=>x.id&&!GENERIC_GENRE.test(x.name))||(it.genreObjs||[]).find(x=>x.id);
+  if(list.length<3&&g){
+    try{const got=(await lmFetch({article:'genre',article_id:g.id,floor:it.floor||S.mode.floor||'videoa',sort:'rank',hits:12})).items;
+      const have=new Set(list.map(x=>x.key));list=list.concat(got.filter(x=>x.key!==it.key&&!have.has(x.key))).slice(0,12);}catch{}
+  }
+  if(seq!==LM.detailSeq||!list.length)return;
+  $('lmdSimT').innerHTML=list.map(x=>cardHTML(x)).join('');$('lmdSim').classList.remove('hidden');
+}
+// ---- シアター（サンプル動画）・拡大（サンプル画像）。開いている間は、後ろの公式画像を隠してからぼかす ----
+function syncOvMedia(){document.documentElement.classList.toggle('ovmedia',!$('theater').classList.contains('hidden')||!$('zoom').classList.contains('hidden'));}
+function openTheater(it){
+  if(!it||!it.movie)return;
+  closeZoom();destroyPlayers('#thFrame iframe');
+  $('thTitle').textContent=it.title;$('thFrame').appendChild(playerIframe(it));
+  $('theater').classList.remove('hidden');syncOvMedia();$('thX').focus({preventScroll:true});
+}
+function closeTheater(){destroyPlayers('#thFrame iframe');$('theater').classList.add('hidden');syncOvMedia();}
+function openZoom(url,title){
+  closeTheater();$('zmImg').src=url;$('zmTitle').textContent=title||'';
+  $('zoom').classList.remove('hidden');syncOvMedia();$('zmX').focus({preventScroll:true});
+}
+function closeZoom(){$('zoom').classList.add('hidden');$('zmImg').removeAttribute('src');syncOvMedia();}
+$('thX').onclick=closeTheater;$('zmX').onclick=closeZoom;
+$('theater').addEventListener('click',e=>{if(e.target===$('theater')||e.target.classList.contains('th-col'))closeTheater();});
+$('zoom').addEventListener('click',e=>{if(e.target===$('zoom')||e.target.classList.contains('th-col')||e.target.classList.contains('zm-frame'))closeZoom();});
+// ---- 棚で見る：リストと詳細を閉じて店内に戻り、その作品のケースの正面へ（3Dの詳細は開かない）----
+async function showOnShelf(it){
+  const key=it.key;
+  closeListMode();
+  if(S.source!=='api'){showHint('作品データが届くと、棚で見られます',3000);return;}
+  let item=S.items.find(x=>x.key===key&&(x.meshes||[]).some(m=>!m.userData.onTable));
+  if(!item){ // 棚に並んでいない → 在庫の先頭に入れて、優先して棚に並べる
+    const base=S.catalog.find(x=>x.key===key)||it;
+    for(const x of S.catalog)delete x._pin;
+    base._pin=1;base.rankNo=S.catalog.includes(base)?base.rankNo:null;prepare([base]);
+    S.catalog=[base,...S.catalog.filter(x=>x!==base&&x.key!==key)];S.apiCount=S.catalog.length;
+    S.fillToken++;
+    await rebuildStore(organize(S.catalog));updateBadge();
+    item=S.items.find(x=>x.key===key);
+  }
+  if(item)focusCase(item);
+}
+function focusCase(item){
+  const refs=(item.meshes||[]).filter(m=>!m.userData.onTable);
+  const m=refs.find(r=>r.kind==='face')||refs[0];if(!m)return;
+  const dir=m.rotation.y?new THREE.Vector3(-1,0,0):new THREE.Vector3(0,0,1);
+  const {p,n}=worldOf(m,dir);
+  const D=0.95,from=D+0.3;
+  if(crouch.on)setCrouch(false);
+  P.x=p.x+n.x*from;P.z=p.z+n.z*from;P.yaw=Math.atan2(n.x,n.z);P.pitch=Math.atan2(p.y-STAND_Y,from);
+  guide={pts:[[p.x+n.x*D,p.z+n.z*D]],i:0,look:p.clone(),back:true}; // ケースの正面ベクトルに沿って近づき、止まる
+  markerBase.copy(p).add(new THREE.Vector3(0,CH/2+0.15,0)).addScaledVector(n,0.05);marker.visible=true;markerUntil=performance.now()+8000;
+  mainDirty=true;
+  showHint(`「${item.title}」の棚です。ケースをクリックすると手に取れます`,4000);
 }
 
 /* =====================================================================
@@ -2766,7 +3213,7 @@ const AGE_OK=(()=>{try{return sessionStorage.getItem('age_verified')==='true';}c
   buildStaticSigns();buildPlates();buildGondolas();buildCounter();
   S.catalog=[];S.source='api';
   await rebuildStore(organize([]));
-  requestAnimationFrame(frame);
+  rafId=requestAnimationFrame(frame);
   S.loadPromise=loadStock();
   ldPrecompile(); // ジャケットに貼り替えるときに止まらないよう、使う素材を先に準備
   startLoader();  // 年齢確認を通ってこのページに来たら、すぐ開店前の画面（1位のケース）から始める
