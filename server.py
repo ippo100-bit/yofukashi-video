@@ -50,11 +50,17 @@ load_dotenv(BASE_DIR / ".env")
 # ---- DMM API（固定。任意のURLは中継しない＝オープンプロキシにならない） ----
 DMM_ENDPOINT = "https://api.dmm.com/affiliate/v3/ItemList"
 DMM_API_ID = os.getenv("DMM_API_ID", "").strip()
-# APIリクエスト専用のアフィリエイトID（末尾 990〜999）
-DMM_AFFILIATE_ID = "3939wars5457-990"
+# APIリクエスト専用のアフィリエイトID（末尾 990〜999）。api_id と同じく、ブラウザへのレスポンスには出さない
+DMM_AFFILIATE_ID = os.getenv("DMM_AFFILIATE_ID", "").strip() or "3939wars5457-990"
+
+
+def dmm_url(name: str) -> str:
+    """ItemList と同じ場所にある DMM API v3 の各エンドポイント（FloorList / ActressSearch / GenreSearch など）"""
+    return DMM_ENDPOINT.rsplit("/", 1)[0] + "/" + name
 FIXED_PARAMS = {"site": "FANZA", "service": "digital", "output": "json"}  # service は常に digital（動画）
 SORTS = ("rank", "date", "review", "-price", "price")   # これ以外は rank にする
-FLOORS = ("", "videoa", "videoc", "anime")              # "" は floor を付けない（動画全体）。これ以外は ""
+FLOORS = ("", "videoa", "videoc", "anime")              # "" は floor を付けない（動画全体）。これ以外は ""（"all" も ""）
+ARTICLES = ("genre", "maker", "series", "author", "actress")  # ItemList の article（id で絞り込む）
 PERIODS = ("all", "month")                              # month は直近30日。これ以外は all
 try:
     JST = ZoneInfo("Asia/Tokyo")
@@ -62,11 +68,33 @@ except (ZoneInfoNotFoundError, ValueError):  # Windows で tzdata が入って�
     JST = timezone(timedelta(hours=9))
 
 
+class TTLCache:
+    """有効期限つきのメモリキャッシュ（期限切れは読むときに捨てる。上限を超えたら古いものから捨てる）"""
+
+    def __init__(self, ttl: int, maxsize: int = 300):
+        self.ttl, self.maxsize, self.d = min(ttl, CACHE_TTL_MAX), maxsize, {}
+
+    def get(self, key):
+        v = self.d.get(key)
+        if v is None:
+            return None
+        if time.time() - v[0] >= self.ttl:
+            self.d.pop(key, None)
+            return None
+        return v[1]
+
+    def set(self, key, value):
+        self.d[key] = (time.time(), value)
+        if len(self.d) > self.maxsize:
+            for k in sorted(self.d, key=lambda k: self.d[k][0])[: len(self.d) - self.maxsize]:
+                self.d.pop(k, None)
+
+
 def query_options(sort: str, period: str, floor: str) -> dict:
     """並び順・期間・フロアを、許可した値だけに直す（不正な値は安全な既定値に）"""
     sort = sort if sort in SORTS else "rank"
     period = period if period in PERIODS else "all"
-    floor = floor if floor in FLOORS else ""
+    floor = floor if floor in FLOORS else ""  # "all" などは "" （動画全体）
     gte_date = (datetime.now(JST) - timedelta(days=30)).strftime("%Y-%m-%dT00:00:00") if period == "month" else ""
     return {"sort": sort, "period": period, "floor": floor, "gte_date": gte_date}
 
@@ -78,13 +106,18 @@ def dmm_params(opts: dict) -> dict:
         q["floor"] = opts["floor"]
     if opts["gte_date"]:
         q["gte_date"] = opts["gte_date"]
+    if opts.get("article") and opts.get("article_id"):
+        q["article"] = opts["article"]
+        q["article_id"] = opts["article_id"]
     return q
 
 API_TIMEOUT = float(os.getenv("API_TIMEOUT", "15"))
 DMM_MAX_OFFSET = 50000  # DMM API の offset の上限
 # 1回の /api/items で DMM API を呼ぶ最大回数（除外で減った分の補充を含む。無限ループ防止のため 1〜5 に制限）
 UPSTREAM_MAX_REQUESTS = min(5, max(1, int(os.getenv("UPSTREAM_MAX_REQUESTS", "4"))))
-CACHE_TTL = int(os.getenv("CACHE_TTL", "600"))  # 同じ条件の取得結果を使い回す秒数（DMM APIへの負荷を減らす）
+CACHE_TTL_MAX = 10800  # どのキャッシュも最大3時間まで
+CACHE_TTL = min(CACHE_TTL_MAX, max(1, int(os.getenv("CACHE_TTL", "600"))))  # 作品一覧を使い回す秒数（DMM APIへの負荷を減らす）
+MASTER_MAX_PAGES = min(10, max(1, int(os.getenv("MASTER_MAX_PAGES", "5"))))  # ジャンル等のマスタは100件×この回数まで取得
 DEFAULT_ORIGINS = "http://localhost:8000,http://127.0.0.1:8000,https://ippo100-bit.github.io"
 ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()]
 # ---- 画像の透過中継（3D表示用） ----
@@ -142,15 +175,46 @@ def error(status: int, code: str, message: str) -> JSONResponse:
 
 
 def names(info: dict, key: str) -> list:
+    """iteminfo の [{id, name}]（同じ名前は1つに。id は文字列）"""
     out = []
     for x in info.get(key) or []:
         if isinstance(x, dict) and x.get("name") and x["name"] not in [o["name"] for o in out]:
-            out.append({"name": str(x["name"])})
+            o = {"name": str(x["name"])}
+            if x.get("id") not in (None, ""):
+                o["id"] = str(x["id"])
+            out.append(o)
     return out
 
 
-def https_or_empty(url) -> str:
-    return url if isinstance(url, str) and url.startswith("https://") else ""
+def id_names(info: dict, key: str) -> list:
+    """詳細画面・絞り込み用：[{"id": "...", "name": "..."}]（id の無いものは除く）"""
+    return [{"id": x["id"], "name": x["name"]} for x in names(info, key) if x.get("id")]
+
+
+def image_https(url) -> str:
+    """公式画像（パッケージ・サンプル場面写・女優の顔写真）のURLだけ、http:// を https:// に直す。それ以外の形は空にする"""
+    if not isinstance(url, str):
+        return ""
+    if url.startswith("http://"):
+        url = "https://" + url[len("http://"):]
+    return url if url.startswith("https://") else ""
+
+
+def affiliate_url(url) -> str:
+    """affiliateURL は1文字も変えずにそのまま返す（http(s) 以外の形のときだけ空にする）"""
+    return url if isinstance(url, str) and url.startswith(("https://", "http://")) else ""
+
+
+def sample_images(item: dict) -> dict:
+    """サンプル場面写（加工しない公式画像）。大きい sample_l を優先し、無ければ sample_s"""
+    s = item.get("sampleImageURL") or {}
+    out = {}
+    for k in ("sample_l", "sample_s"):
+        imgs = ((s.get(k) or {}) if isinstance(s, dict) else {}).get("image") or []
+        urls = [u for u in (image_https(x) for x in imgs if isinstance(x, str)) if u]
+        if urls:
+            out[k] = {"image": urls[:30]}
+    return out
 
 
 SIZE_KEY = re.compile(r"^size_(\d{2,4})_(\d{2,4})$")
@@ -216,7 +280,7 @@ def fmt_price(prices) -> str:
 
 
 def slim(item: dict):
-    """表示に使う事実データと、公式サンプル動画のプレイヤーURLだけを残す（説明文・サンプル画像は返さない）。
+    """表示に使う事実データ・公式画像（パッケージ・サンプル場面写）・公式サンプル動画のプレイヤーURLだけを残す（説明文は返さない）。
     review_average / review_count も返すが、画面には表示しない（ユーザーレビューは表示しない方針）"""
     if not isinstance(item, dict) or not item.get("title"):
         return None
@@ -229,9 +293,11 @@ def slim(item: dict):
         "title": str(item["title"]),
         "volume": str(item.get("volume") or ""),
         "date": str(item.get("date") or ""),
-        "affiliateURL": https_or_empty(item.get("affiliateURL")),
-        "imageURL": {k: https_or_empty(img.get(k)) for k in ("list", "small", "large") if https_or_empty(img.get(k))},
-        "iteminfo": {k: names(info, k) for k in ("genre", "series", "maker", "actress", "director", "label")},
+        "floor_code": str(item.get("floor_code") or "") or None,
+        "affiliateURL": affiliate_url(item.get("affiliateURL")),   # 無改変
+        "imageURL": {k: image_https(img.get(k)) for k in ("list", "small", "large") if image_https(img.get(k))},
+        "sampleImageURL": sample_images(item),                     # {"sample_l": {"image": [...]}, ...}（加工しない公式画像）
+        "iteminfo": {k: names(info, k) for k in ("genre", "series", "maker", "actress", "director", "label", "author")},
         "sample_movie": sample_movie(item),   # 公式プレイヤーURL（中継しない）。無ければ null
         # ---- 詳細画面用（上の iteminfo などから作る平らな項目。無ければ null / []）----
         "date_display": date_display(item.get("date")),   # 例：2024.11.15（date は元の形式のまま）
@@ -239,8 +305,11 @@ def slim(item: dict):
         "volume_display": fmt_volume(item.get("volume")),  # 例：128分
         "maker": first_name(info, "maker"),
         "director": first_name(info, "director"),
-        "actresses": [x["name"] for x in names(info, "actress")],
-        "genres": [x["name"] for x in names(info, "genre")],
+        "actresses": id_names(info, "actress"),   # [{"id": "...", "name": "..."}]
+        "authors": id_names(info, "author"),
+        "genres": id_names(info, "genre"),
+        "makers": id_names(info, "maker"),
+        "series": id_names(info, "series"),
         "price": fmt_price(item.get("prices")),            # 例：2,480円 / 300円〜
         "review_average": review_num(item, "average", float),
         "review_count": review_num(item, "count", int),
@@ -333,16 +402,25 @@ async def items(
     sort: str = Query("rank", max_length=20),
     period: str = Query("", max_length=20),
     floor: str = Query("", max_length=20),
+    article: str = Query("", max_length=20),
+    article_id: str = Query("", max_length=20),
 ):
     if not DMM_API_ID:
         return error(503, "not_configured", "サーバーの .env に DMM_API_ID が設定されていません")
     opts = query_options(sort, period, floor)
-    applied = {k: opts[k] for k in ("sort", "period", "floor", "gte_date")}
+    article, article_id = article.strip(), article_id.strip()
+    if article or article_id:
+        if article not in ARTICLES or not re.fullmatch(r"\d{1,12}", article_id):
+            return error(400, "bad_article", "article（genre / maker / series / author / actress）と数字の article_id を指定してください")
+        if not opts["floor"]:
+            opts["floor"] = "videoa"  # floor なし（動画全体）で article を付けると DMM API がエラーになるため
+    opts["article"], opts["article_id"] = article, article_id
+    applied = {k: opts[k] for k in ("sort", "period", "floor", "gte_date", "article", "article_id")}
     keyword = keyword.strip()
     if keyword and is_ng(keyword):  # 除外ワードでの検索には何も返さない
         return {"result": {"status": 200, "result_count": 0, "total_count": 0, "first_position": offset, "next_offset": None, "items": [], "filtered": 0, "applied": applied}}
 
-    key = (keyword, offset, hits, opts["sort"], opts["period"], opts["floor"], opts["gte_date"])
+    key = (keyword, offset, hits, opts["sort"], opts["period"], opts["floor"], opts["gte_date"], article, article_id)
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < CACHE_TTL:
         return hit[1]
@@ -508,7 +586,7 @@ async def image_proxy(url: str = Query(..., max_length=2048)):
 
 
 # 3D店舗の最初の棚（ビデオ・人気順の最初の100件）。店舗の最初の要求と同じ条件にして、同じキャッシュを使う
-WARM_PARAMS = {"keyword": "", "offset": 1, "hits": 100, "sort": "rank", "period": "", "floor": "videoa"}
+WARM_PARAMS = {"keyword": "", "offset": 1, "hits": 100, "sort": "rank", "period": "", "floor": "videoa", "article": "", "article_id": ""}
 _warm_lock = asyncio.Lock()
 
 
@@ -525,7 +603,185 @@ async def warm():
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "configured": bool(DMM_API_ID), "affiliate_id": DMM_AFFILIATE_ID, "image_proxy": ENABLE_IMAGE_PROXY}
+    return {"ok": True, "configured": bool(DMM_API_ID), "image_proxy": ENABLE_IMAGE_PROXY}  # api_id・affiliate_id は返さない
+
+
+# ---- DMM API v3 の検索系（FloorList / ActressSearch / GenreSearch など）。api_id・affiliate_id はサーバーの中だけで使う ----
+async def dmm_get(client: httpx.AsyncClient, name: str, params: dict) -> dict:
+    """DMM API v3 を1回呼んで result を返す（hits は100まで）。失敗したら UpstreamError（api_id はメッセージに出さない）"""
+    if "hits" in params:
+        params["hits"] = min(100, max(1, int(params["hits"])))
+    try:
+        r = await client.get(dmm_url(name), params={"api_id": DMM_API_ID, "affiliate_id": DMM_AFFILIATE_ID, "output": "json", **params})
+        data = r.json()
+    except httpx.TimeoutException:
+        raise UpstreamError(504, "upstream_timeout", "DMM API の応答がタイムアウトしました")
+    except (httpx.HTTPError, ValueError):
+        raise UpstreamError(502, "upstream_unreachable", "DMM API に接続できませんでした")
+    result = data.get("result") if isinstance(data, dict) else None
+    if r.status_code != 200 or not isinstance(result, dict) or str(result.get("status", "200")) != "200":
+        raise UpstreamError(502, "upstream_error", f"DMM API がエラーを返しました（HTTP {r.status_code}）")
+    return result
+
+
+_floor_cache = TTLCache(CACHE_TTL_MAX, 4)
+
+
+async def fanza_floor_ids(client: httpx.AsyncClient) -> dict:
+    """FloorList から FANZA（一般の DMM.com ではない）の動画フロアの floor_id を引く：{"videoa": "43", ...}"""
+    hit = _floor_cache.get("fanza")
+    if hit is not None:
+        return hit
+    result = await dmm_get(client, "FloorList", {})
+    ids = {}
+    for site in result.get("site") or []:
+        if not isinstance(site, dict) or not (site.get("code") == "FANZA" or site.get("name") == "FANZA"):
+            continue
+        for svc in site.get("service") or []:
+            if not isinstance(svc, dict) or svc.get("code") != "digital":
+                continue
+            for fl in svc.get("floor") or []:
+                if isinstance(fl, dict) and fl.get("code") in ("videoa", "videoc", "anime") and fl.get("id") not in (None, ""):
+                    ids[fl["code"]] = str(fl["id"])
+    if ids:
+        _floor_cache.set("fanza", ids)
+    return ids
+
+
+# 女優の顔写真（ActressSearch）。顔写真は加工しない公式画像。ダミー画像（now_printing など）は null
+_actress_cache = TTLCache(CACHE_TTL_MAX, 3000)
+_actress_sem = asyncio.Semaphore(4)
+ACTRESS_MAX_FETCH = 12
+DUMMY_IMAGE = re.compile(r"now_?printing|noimage|no_image|nowprinting", re.I)
+
+
+@app.get("/api/actresses")
+async def actresses(ids: str = Query("", max_length=600)):
+    id_list = []
+    for x in ids.split(","):
+        x = x.strip()
+        if re.fullmatch(r"\d{1,12}", x) and x not in id_list:
+            id_list.append(x)
+    id_list = id_list[:30]
+    got = {i: _actress_cache.get(i) for i in id_list}
+    todo = [i for i in id_list if got[i] is None][:ACTRESS_MAX_FETCH]  # 1回に取りに行くのは12名まで
+
+    async def one(client, i):
+        async with _actress_sem:  # 同時に4件まで
+            try:
+                result = await asyncio.wait_for(dmm_get(client, "ActressSearch", {"actress_id": i}), 2.5)
+            except Exception:
+                return i, None  # 失敗はキャッシュしない（次の機会に取り直す）
+        a = next((x for x in result.get("actress") or [] if isinstance(x, dict)), None)
+        if not a:
+            return i, {"name": None, "image_url": None}
+        img = a.get("imageURL") or {}
+        url = image_https(img.get("large")) or image_https(img.get("small"))
+        return i, {"name": str(a.get("name") or "") or None, "image_url": None if (not url or DUMMY_IMAGE.search(url)) else url}
+
+    if DMM_API_ID and todo:
+        async with httpx.AsyncClient(timeout=2.5) as client:
+            for i, v in await asyncio.gather(*(one(client, i) for i in todo)):
+                if v is not None:
+                    _actress_cache.set(i, v)
+                    got[i] = v
+    return {"actresses": [{"id": i, "name": (got[i] or {}).get("name"), "image_url": (got[i] or {}).get("image_url")} for i in id_list]}
+
+
+# ジャンル・メーカー・シリーズ・作者のマスタ。DMM API には keyword が無いので、100件ずつ取ってサーバー側で絞り込む
+MASTER_KINDS = {
+    "genres": ("GenreSearch", "genre", "genre_id"),
+    "makers": ("MakerSearch", "maker", "maker_id"),
+    "series": ("SeriesSearch", "series", "series_id"),
+    "authors": ("AuthorSearch", "author", "author_id"),
+}
+_master_cache = TTLCache(CACHE_TTL_MAX, 200)
+KANA = str.maketrans({chr(c): chr(c - 0x60) for c in range(0x30A1, 0x30F7)})  # カタカナ → ひらがな
+
+
+def norm_text(s: str) -> str:
+    return unicodedata.normalize("NFKC", str(s or "")).lower().translate(KANA)
+
+
+async def master_rows(kind: str, floor: str, initial: str) -> list:
+    key = (kind, floor, initial)
+    hit = _master_cache.get(key)
+    if hit is not None:
+        return hit
+    api, list_key, id_key = MASTER_KINDS[kind]
+    rows, seen = [], set()
+    async with httpx.AsyncClient(timeout=API_TIMEOUT) as client:
+        floor_id = (await fanza_floor_ids(client)).get(floor)
+        if not floor_id:
+            raise UpstreamError(502, "floor_not_found", "FANZA のフロアIDを解決できませんでした")
+        offset = 1
+        for _ in range(MASTER_MAX_PAGES):
+            params = {"floor_id": floor_id, "hits": 100, "offset": offset}
+            if initial:
+                params["initial"] = initial
+            result = await dmm_get(client, api, params)
+            page = [x for x in result.get(list_key) or [] if isinstance(x, dict)]
+            for x in page:
+                i, name = str(x.get(id_key) or x.get("id") or ""), str(x.get("name") or "")
+                if i and name and i not in seen:
+                    seen.add(i)
+                    rows.append({"id": i, "name": name, "ruby": str(x.get("ruby") or ""), "list_url": str(x.get("list_url") or "")})
+            total = int(result.get("total_count") or 0)
+            offset += len(page)
+            if len(page) < 100 or offset > total:
+                break
+    _master_cache.set(key, rows)
+    return rows
+
+
+def master_rows_from_items(kind: str, floor: str) -> list:
+    """API が使えないとき：取得済みの作品（キャッシュ）からユニークな一覧を作る"""
+    key, rows, seen = MASTER_KINDS[kind][1], [], set()
+    for ts, body in list(_cache.values()):
+        if time.time() - ts < CACHE_TTL:
+            for it in ((body or {}).get("result") or {}).get("items") or []:
+                if floor and it.get("floor_code") and it["floor_code"] != floor:
+                    continue
+                for x in (it.get("iteminfo") or {}).get(key) or []:
+                    if x.get("id") and x["id"] not in seen:
+                        seen.add(x["id"])
+                        rows.append({"id": x["id"], "name": x["name"], "ruby": "", "list_url": ""})
+    return rows
+
+
+@app.get("/api/masters/{kind}")
+async def masters(
+    kind: str,
+    floor: str = Query("videoa", max_length=20),
+    keyword: str = Query("", max_length=60),
+    initial: str = Query("", max_length=2),
+    hits: int = Query(30, ge=1, le=100),
+    offset: int = Query(1, ge=1, le=50000),
+):
+    if kind not in MASTER_KINDS:
+        return error(404, "not_found", "genres / makers / series / authors のどれかを指定してください")
+    floor = floor if floor in ("videoa", "videoc", "anime") else "videoa"  # all などは videoa
+    initial = initial if re.fullmatch(r"[ぁ-ゖ]", initial or "") else ""
+    keyword = keyword.strip()
+    source = "dmm"
+    rows = None
+    if DMM_API_ID:
+        try:
+            rows = await master_rows(kind, floor, initial)
+        except UpstreamError:
+            rows = None
+    if rows is None:
+        rows, source = master_rows_from_items(kind, floor), "items_cache"
+    rows = [r for r in rows if not is_ng(r["name"])]  # 除外ワードに当たる名前は候補に出さない
+    if keyword:
+        if is_ng(keyword):
+            rows = []
+        else:
+            kw = norm_text(keyword)
+            rows = [r for r in rows if kw in norm_text(r["name"]) or (r["ruby"] and kw in norm_text(r["ruby"]))]
+    total = len(rows)
+    return {"result": {"kind": kind, "floor": floor, "total_count": total, "first_position": offset, "source": source,
+                       "items": rows[offset - 1: offset - 1 + hits]}}
 
 
 # ---- ローカル確認用の静的配信（決めたファイルだけ。.env / server.py などは配信しない） ----

@@ -21,13 +21,12 @@
 - **レビューの点数・あらすじ（商品説明文）は表示しない**。
 - **上部の【PR】表記と下部の `Powered by FANZA Webサービス` クレジットは常に最前面**に表示し、ほかのUIと重ならない安全余白を確保する（クレジットの文言・リンクは1文字も変えない）。
 - **サーバーのキャッシュの保持時間（TTL）は最大3時間**。
-- `api_id` は `.env` にだけ置き、HTML・JavaScript には書かない。
+- `api_id`・`affiliate_id` はサーバーの環境変数（`.env`）にだけ置き、HTML・JavaScript・APIのレスポンスには出さない。
 
 ## DMM API v3 の仕様メモ
 
 - `hits` の上限は **100**。
 - `GenreSearch` / `MakerSearch` / `SeriesSearch` / `AuthorSearch` には `keyword` パラメータが無いので、絞り込みはサーバー側で行う。
-- `FloorList` は `FANZA` サイトの配下から解決する。
-- `http://` のURLは `https://` に正規化する。
-  - 注：現在の `server.py` の `https_or_empty()` は、`http://` のURLを正規化せずに空にしている。
-    `affiliateURL` は「改変しない」ルールとの兼ね合いがあるので、変えるときは本人に確認する。
+- `FloorList` は `FANZA` サイト（code / name が `FANZA`）の配下からだけ解決する（一般の DMM.com のフロアは使わない）。
+- `http://` → `https://` の正規化は、**公式画像のURL（パッケージ・サンプル場面写・女優の顔写真）だけ**に行う（`server.py` の `image_https()`）。
+- **`affiliateURL` は正規化しない**。APIから受け取った文字列を1文字も変えずにそのまま返し、そのままリンクにする（`server.py` の `affiliate_url()`）。
