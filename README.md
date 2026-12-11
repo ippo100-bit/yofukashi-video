@@ -47,8 +47,9 @@ python server.py              # → http://localhost:8000
 
 ## FANZA Webサービスの利用について
 
-- `api_id` は `.env`（Render では Environment）にだけ置き、HTML・JavaScript には含めません。
-- APIリクエストのアフィリエイトIDは `3939wars5457-990`（API用の末尾990）です。
+- `api_id` と `affiliate_id` は `.env`（Render では Environment）にだけ置き、HTML・JavaScript・APIのレスポンスには含めません。
+- APIリクエストのアフィリエイトIDは `3939wars5457-990`（API用の末尾990。`.env` の `DMM_AFFILIATE_ID` で変更可）です。
+- サーバーのキャッシュ（作品一覧・フロア・女優・マスタ）は、どれも最大3時間（10800秒）です。
 - 取得条件は `site=FANZA` / `service=digital` で、店内の「コーナー案内」から並び順とフロアを切り替えられます。
   - 並び替え：人気ランキング（`sort=rank`）/ 最新版・新着（`date`）/ 今月の新作TOP（`rank`＋直近30日の `gte_date`）/ 高評価順（`review`）/ 安い順（`-price`）
   - フロア：すべて（floor なし＝動画全体）/ ビデオ（`videoa`）/ 素人（`videoc`）/ アニメ（`anime`）
@@ -105,10 +106,26 @@ python server.py              # → http://localhost:8000
   ×・ESC・前後の作品へ移る・似た作品を選ぶ・別のケースを手に取る・店を出る、のどの操作でもプレイヤーを破棄して音声を止めます。
 - 表示する作品情報は API の事実データだけです。DMM の説明文やユーザーレビュー（評価の点数を含む）は表示しません
   （`/api/items` は `review_average` / `review_count` も返しますが、画面には出しません）。
-- `/api/items` の各作品には、詳細画面用の項目 `content_id`・`date_display`（例 `2024.11.15`）・`year`・`volume_display`（例 `128分`）・`maker`・`director`・
-  `actresses`・`genres`・`price`（例 `2,480円`）・`review_average`・`review_count` も付けます（無いときは `null` / `[]`）。
+- `/api/items` の各作品には、詳細画面用の項目 `content_id`・`floor_code`・`date_display`（例 `2024.11.15`）・`year`・`volume_display`（例 `128分`）・`maker`・`director`・
+  `actresses`・`authors`・`genres`・`makers`・`series`（どれも `[{"id": "...", "name": "..."}]`）・`sampleImageURL`（大きい場面写 `sample_l`）・
+  `price`（例 `2,480円`）・`review_average`・`review_count` も付けます（無いときは `null` / `[]`）。
   `date` と `volume` は並び替え・新作の判定に使うため、DMM API の元の形式のままです。
+  `article`（`genre` / `maker` / `series` / `author` / `actress`）と `article_id` で絞り込めます（フロアなしのときは `videoa`）。
+- `http://` → `https://` の正規化は公式画像（パッケージ・サンプル場面写・女優の顔写真）のURLだけに行い、`affiliateURL` は1文字も変えません。
+- `/api/actresses?ids=…`：女優の顔写真（ActressSearch。ダミー画像は `null`。同時4件・1件2.5秒・1回12名まで取得）。
+- `/api/masters/{genres|makers|series|authors}`：ジャンルなどの一覧（`floor`・`keyword`・`initial`・`hits`・`offset`）。DMM APIに `keyword` が無いので、
+  100件ずつ取得してサーバー側で絞り込みます。フロアIDは `FloorList` の **FANZA** サイトの配下から解決します。
 - 購入・視聴ボタンは API の `affiliateURL` を使い、`target="_blank" rel="noopener noreferrer sponsored"` を付けています。
+- 店内のHUD：左上に［🔖 気になるリスト］［店内｜リスト］［?］、その下に［🔍 検索］（押すと検索バー・並び替え・前後の棚が横に開く）、右上にフロア。
+- リスト表示（［リスト］または右下の「一覧」）：全画面のリストに切り替え、店内の描画ループを止めます（WASD・矢印キーも無効。［店内］ですぐ戻る）。
+  - 上から：検索欄（ジャンル・メーカー・シリーズの候補を `/api/masters` から）・フロア・人気ジャンルのタグ・［全ジャンル一覧 ▾］（キーワード・50音）、
+    ヒーローバナー（上位5本。左に文字、右に無加工の場面写）、横スクロールの棚（人気ランキング・新着・おすすめ・注目メーカー・人気シリーズ・
+    注目作家・原画家（アニメ）・ジャンル別）。棚は取得済みの在庫から作り、APIを呼ぶのは絞り込みを押したときだけです。
+  - 作品を押すと全画面の詳細：FANZAボタン（`affiliateURL` 無改変）・サンプル動画（シアター。閉じるとプレイヤーを破棄）・リストに追加・棚で見る、
+    サンプル画像（3列。押すと拡大）、監督・出演・作者・収録時間・品番・メーカー・シリーズ（押すとその一覧）、キャストの顔写真、同じシリーズ・似た作品。
+  - 「棚で見る」：店内に戻って、その作品のケースの正面まで移動します（棚に無い作品は在庫の先頭に入れて優先的に並べます。3Dの詳細は自動では開きません）。
+  - Esc は、シアター／拡大 → 詳細 → 全ジャンル一覧 → 検索の展開 の順に、いちばん手前の1つだけを閉じます。
+  - 公式画像は `<img>` のまま無加工（`object-fit: contain`・角丸なし）で、画像の上に文字・ボタン・グラデーションを重ねません。
 - 3D店舗を開いている間も（詳細画面を開いている間も）、画面の上に【PR】表記、下にクレジットを最前面で表示しています。
 
 ## 画像について
